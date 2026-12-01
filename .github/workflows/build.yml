@@ -1,0 +1,86 @@
+name: Build
+
+# Windows-only: the app targets net8.0-windows, uses WPF, and P/Invokes Win32.
+# There is no way to compile this on an Ubuntu runner, so there is no matrix.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.sln') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # OcrAutomation.csproj embeds assets/tessdata/eng.traineddata (23 MB). A
+      # checkout without it fails at compile time with "file not found", which
+      # reads like a source error rather than a missing binary asset.
+      - name: Check the bundled language data is present
+        shell: pwsh
+        run: |
+          if (-not (Test-Path assets/tessdata/eng.traineddata)) {
+            Write-Error "assets/tessdata/eng.traineddata is missing; the project embeds it."
+            exit 1
+          }
+
+      - name: Restore
+        run: dotnet restore OcrAutomation.sln
+
+      - name: Build
+        run: dotnet build OcrAutomation.sln -c Release --no-restore
+
+      # Tests run after the build so a compile error is reported once, by the
+      # build, rather than as several hundred "type not found" test failures.
+      - name: Test
+        run: dotnet test OcrAutomation.sln -c Release --no-build --logger "trx;LogFileName=test-results.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"
+          retention-days: 14
+
+      # PublishSingleFile must stay false: Tesseract 5.2.0's native loader
+      # resolves libraries through Assembly.Location, which is empty in a
+      # single-file bundle, and the OCR engine then never starts. See the note
+      # in OcrAutomation.csproj.
+      - name: Publish
+        run: >
+          dotnet publish src/OcrAutomation/OcrAutomation.csproj
+          -c Release -r win-x64 --self-contained true
+          -o publish-loose
+
+      - name: Upload portable build
+        uses: actions/upload-artifact@v4
+        with:
+          name: OcrAutomation-win-x64
+          path: publish-loose/
+          retention-days: 14

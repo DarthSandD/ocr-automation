@@ -13,6 +13,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="150"/>
         </Grid.RowDefinitions>
@@ -78,8 +79,51 @@
             </StackPanel>
         </Grid>
 
+        <!-- Export bar: everything that turns a capture into a CAD raster -->
+        <Border Grid.Row="2" Style="{StaticResource ExportBar}" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0" Text="CAD RASTER" Style="{StaticResource CardTitle}"
+                           Margin="0,0,14,0" VerticalAlignment="Center"/>
+
+                <ComboBox Grid.Column="1" Width="230" Style="{StaticResource DarkCombo}"
+                          ItemsSource="{Binding TiffModeOptions}"
+                          SelectedIndex="{Binding SelectedTiffModeIndex, Mode=TwoWay}"
+                          ToolTip="Pixel format written into the TIFF. Grayscale 8-bit with LZW is the most reliable for AutoCAD IMAGEATTACH."/>
+
+                <ComboBox Grid.Column="2" Width="96" Margin="8,0,0,0" Style="{StaticResource DarkCombo}"
+                          ItemsSource="{Binding TiffDpiOptions}"
+                          SelectedItem="{Binding SelectedTiffDpi, Mode=TwoWay}"
+                          ToolTip="Resolution tag written into the file, so the image inserts at true scale."/>
+
+                <CheckBox Grid.Column="3" Margin="14,0,0,0" VerticalAlignment="Center"
+                          IsChecked="{Binding TiffMultiPage, Mode=TwoWay}"
+                          IsEnabled="{Binding CanExportMultiPage}"
+                          Foreground="{StaticResource TextBrush}"
+                          Content="All pages"
+                          ToolTip="Write every PDF page. Each page becomes its own file so it can be attached to a separate drawing layer."/>
+
+                <Button Grid.Column="4" Content="Export TIFF" Margin="14,0,0,0"
+                        Command="{Binding ExportTiffCommand}" Style="{StaticResource BtnAccent}"/>
+
+                <TextBlock Grid.Column="5" Margin="14,0,0,0" VerticalAlignment="Center"
+                           Foreground="{StaticResource MutedBrush}" FontSize="11"
+                           TextTrimming="CharacterEllipsis"
+                           Text="TIFF 6.0 · no alpha · DPI tag written · AutoCAD, MicroStation, Civil 3D"
+                           HorizontalAlignment="Right"/>
+            </Grid>
+        </Border>
+
         <!-- Main cards -->
-        <Grid Grid.Row="3" Margin="0,0,0,10">
+        <Grid Grid.Row="4" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1*"/>
                 <ColumnDefinition Width="1*"/>
@@ -138,7 +182,7 @@
         </Grid>
 
         <!-- Log -->
-        <Border Grid.Row="4" Style="{StaticResource Card}">
+        <Border Grid.Row="5" Style="{StaticResource Card}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>

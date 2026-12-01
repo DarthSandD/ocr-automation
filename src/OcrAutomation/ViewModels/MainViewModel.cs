@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OcrAutomation.Models;
 using OcrAutomation.Services.Interfaces;
+using OcrAutomation.Services;
 using OcrAutomation.Services.OcrEngines;
 using OcrAutomation.Utilities;
 
@@ -19,6 +20,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IAutomationService _automationService;
     private readonly IMappingService _mappingService;
     private readonly List<IOcrEngine> _ocrEngines;
+    private readonly ITiffExportService _tiffExport = new TiffExportService();
 
     // Config
     private const double LowConfidenceThreshold = 0.6;
@@ -36,6 +38,37 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private string _selectedOcrEngine = "Tesseract OCR";
+
+    // ---- TIFF export (CAD raster) ----
+
+    /// <summary>Labels shown in the colour-mode picker, in enum order.</summary>
+    public IReadOnlyList<string> TiffModeOptions { get; } = new[]
+    {
+        "Grayscale 8-bit (AutoCAD safe)",
+        "Colour 24-bit",
+        "Black &amp; white 1-bit (G4)",
+    };
+
+    [ObservableProperty]
+    private int _selectedTiffModeIndex;
+
+    public IReadOnlyList<int> TiffDpiOptions { get; } = new[] { 150, 300, 400, 600 };
+
+    [ObservableProperty]
+    private int _selectedTiffDpi = 300;
+
+    [ObservableProperty]
+    private bool _tiffMultiPage;
+
+    /// <summary>True when the import is a PDF with more than one page.</summary>
+    public bool CanExportMultiPage => _importedPdfBytes != null && PdfPageCount > 1;
+
+    private TiffExportOptions CurrentTiffOptions() => new()
+    {
+        Mode = (TiffColorMode)Math.Clamp(SelectedTiffModeIndex, 0, 2),
+        Dpi = SelectedTiffDpi,
+        MultiPage = TiffMultiPage,
+    };
 
     [ObservableProperty]
     private ObservableCollection<string> _logEntries = new();
@@ -84,6 +117,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(HasPdf));
         OnPropertyChanged(nameof(PdfPageInfo));
+        OnPropertyChanged(nameof(CanExportMultiPage));
     }
 
     partial void OnPdfPageChanged(int value)
@@ -525,6 +559,112 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             AddLog($"Error saving raster: {ex.Message}");
         }
     }
+
+    // ---- TIFF export commands ----
+
+    /// <summary>Renders the current capture or PDF page to a CAD-ready TIFF.</summary>
+    [RelayCommand]
+    private async Task ExportTiffAsync()
+    {
+        if (_lastCapturedBitmap == null)
+        {
+            AddLog("Nothing to export — capture, import, or open a PDF page first.");
+            return;
+        }
+
+        var options = CurrentTiffOptions();
+        var pages = new List<Bitmap>();
+        var ownPages = new List<Bitmap>();
+        try
+        {
+            if (TiffMultiPage && CanExportMultiPage && _importedPdfBytes != null)
+            {
+                IsBusy = true;
+                StatusMessage = "Rendering all pages...";
+                var bytes = _importedPdfBytes;
+                var dpi = SelectedTiffDpi;
+                var count = PdfPageCount;
+                var rendered = await Task.Run(() =>
+                {
+                    var list = new List<Bitmap>(count);
+                    for (var page = 0; page < count; page++)
+                    {
+                        using var sk = PDFtoImage.Conversion.ToImage(bytes, page: page, dpi: dpi);
+                        using var data = sk.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+                        using var ms = new MemoryStream(data.ToArray());
+                        using var tmp = new Bitmap(ms);
+                        list.Add(new Bitmap(tmp));
+                    }
+
+                    return list;
+                });
+                pages.AddRange(rendered);
+                ownPages.AddRange(rendered);
+            }
+            else
+            {
+                pages.Add(_lastCapturedBitmap);
+            }
+
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "OcrAutomation");
+            Directory.CreateDirectory(dir);
+            var stem = string.IsNullOrWhiteSpace(ImportedFileName)
+                ? $"capture_{DateTime.Now:yyyyMMdd_HHmmss}"
+                : Path.GetFileNameWithoutExtension(ImportedFileName);
+            var suffix = SuffixFor(options.Mode);
+            var path = Path.Combine(dir, $"{stem}{suffix}.tif");
+
+            // One file per page when exporting a whole document, so each sheet can
+            // be attached on its own drawing layer. A single page or a capture
+            // becomes one file.
+            if (TiffMultiPage && pages.Count > 1)
+            {
+                var written = 0;
+                for (var i = 0; i < pages.Count; i++)
+                {
+                    var pagePath = Path.Combine(dir, $"{stem}_p{i + 1:000}{suffix}.tif");
+                    await Task.Run(() => _tiffExport.WriteTiff(pages[i], pagePath, options));
+                    written++;
+                }
+
+                AddLog($"Exported {written} TIFF page(s) at {options.Dpi} DPI: {dir}");
+            }
+            else
+            {
+                var page = pages[0];
+                await Task.Run(() => _tiffExport.WriteTiff(page, path, options));
+                AddLog($"TIFF written: {path} ({page.Width}x{page.Height}, " +
+                       $"{DescribeMode(options.Mode)}, {options.Dpi} DPI) — attach with IMAGEATTACH.");
+            }
+
+            StatusMessage = "TIFF exported";
+        }
+        catch (Exception ex)
+        {
+            AddLog($"Error exporting TIFF: {ex.Message}");
+            StatusMessage = "Export failed";
+        }
+        finally
+        {
+            foreach (var bitmap in ownPages) bitmap.Dispose();
+            IsBusy = false;
+        }
+    }
+
+    private static string SuffixFor(TiffColorMode mode) => mode switch
+    {
+        TiffColorMode.Color24 => "_color",
+        TiffColorMode.Bilevel => "_bw",
+        _ => "_gray",
+    };
+
+    private static string DescribeMode(TiffColorMode mode) => mode switch
+    {
+        TiffColorMode.Color24 => "24-bit RGB, LZW",
+        TiffColorMode.Bilevel => "1-bit, CCITT G4",
+        _ => "8-bit grayscale, LZW",
+    };
 
     private static Models.OcrResult PickBetterOcrResult(Models.OcrResult a, Models.OcrResult b)
     {
