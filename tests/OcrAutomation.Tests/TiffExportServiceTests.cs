@@ -168,10 +168,15 @@ public class TiffExportServiceTests
             using var tiff = OpenRead(path);
             tiff.NumberOfDirectories().Should().Be(2);
 
-            tiff.ReadDirectory();
+            // Opening a TIFF leaves the current directory pointing at the LAST
+            // one, not the first. SetDirectory(0) is how a reader starts at the
+            // beginning; this is the behaviour of the format, not of the
+            // exporter, and getting it wrong here is what made the first run of
+            // this test read page 2 as page 1.
+            tiff.SetDirectory(0);
             tiff.GetField(TiffTag.IMAGEWIDTH)[0].ToInt().Should().Be(64);
 
-            tiff.ReadDirectory();
+            tiff.SetDirectory(1);
             tiff.GetField(TiffTag.IMAGEWIDTH)[0].ToInt().Should().Be(32);
         }
         finally
