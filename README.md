@@ -1,7 +1,7 @@
-# OCR Automation Tool v2.2.0
+# OCR Automation Tool v2.3.0
 
 > Offline Windows OCR automation — capture, read, and rasterize anything on screen.
-> **[⬇ Download v2.2.0 for Windows](https://github.com/DarthSandD/ocr-automation/releases/latest)** (portable ZIP, no install, no admin)
+> **[⬇ Download v2.3.0 for Windows](https://github.com/DarthSandD/ocr-automation/releases/latest)** (portable ZIP, no install, no admin)
 
 ![OCR Automation v2.2 dark UI](screenshots/v2.2-import-ui.png)
 
@@ -14,7 +14,8 @@ A Windows 10/11 desktop utility for capturing a window or screen region, extract
 3. Click **Capture Window**, **Capture Region**, or **Import** (PDF renders at 150/300/600 DPI with page navigation — detail fit for AutoCAD/MicroStation raster attach).
 4. Click **Run OCR** — the better of raw/preprocessed results wins (logged), with confidence shown.
 5. Click **To Rows** to clean the text into notepad rows, **Save Raster** to save the capture as PNG, or **Copy to Clipboard**.
-6. Click **Run Automation** to execute matching rules from `sample_mappings.json`.
+6. Click **Export TIFF** to write a CAD-ready raster for AutoCAD/MicroStation (see *CAD TIFF export* below).
+7. Click **Run Automation** to execute matching rules from `sample_mappings.json`.
 
 Tesseract English data is bundled and extracted beside the executable on first start. Only Tesseract is used — the Windows Media OCR entry is a non-functional stub and is never selected.
 
@@ -35,6 +36,16 @@ Use **Load Rules** and **Save Rules** to manage JSON rules. Saving creates missi
   ]
 }
 ```
+
+## CAD TIFF export
+
+**Export TIFF** writes the current capture, imported image, or PDF page as a TIFF 6.0 raster built for AutoCAD `IMAGEATTACH` (also MicroStation and Civil 3D). Choose a pixel format and DPI in the **CAD RASTER** bar:
+
+- **Grayscale 8-bit, LZW** — default; the most reliable for AutoCAD.
+- **24-bit RGB, LZW** — for colour drawings and shaded photos.
+- **1-bit, CCITT Group 4** — smallest file, sharpest line work.
+
+Files carry no alpha channel, a correct photometric tag, and an X/Y resolution tag, so a 300 DPI sheet inserts at true scale (a 3000 px wide sheet lands 10 inches wide). With a PDF open, tick **All pages** to export one file per page for attaching to separate drawing layers. Files go to `Pictures\OcrAutomation`.
 
 ## Limitations
 

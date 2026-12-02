@@ -2,9 +2,9 @@
 
 ## Identity
 - Name: Darren Lieu — Power Systems Engineer × AI Automation Builder
-- Flagship: OCR Automation v2.2.0 (offline Windows OCR + CAD-grade raster)
+- Flagship: OCR Automation v2.3.0 (offline Windows OCR + CAD TIFF export)
 - Profile: https://github.com/DarthSandD
-- Release: https://github.com/DarthSandD/ocr-automation/releases/tag/v2.2.0
+- Release: https://github.com/DarthSandD/ocr-automation/releases/tag/v2.3.0
 - Voice: practical AI builds, execution over explanation, Samin Yasar-style direct
 
 ## Visuals
@@ -21,7 +21,7 @@
 - "I build AI systems that do real work on real machines."
 
 ## Links block (copy-paste)
-Download v2.2.0: https://github.com/DarthSandD/ocr-automation/releases/tag/v2.2.0
+Download v2.3.0: https://github.com/DarthSandD/ocr-automation/releases/tag/v2.3.0
 Source: https://github.com/DarthSandD/ocr-automation
 Profile: https://github.com/DarthSandD
 Fleet dashboard: https://tidal-ferry-p46k.here.now/

@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.3.0 (2026-12-02)
+
+CAD-ready TIFF export.
+
+- New **Export TIFF** button and **CAD RASTER** bar: pixel format and DPI selectors, plus an **All pages** option for PDFs
+- Three modes: 8-bit grayscale (LZW), 24-bit RGB (LZW), 1-bit black-and-white (CCITT Group 4)
+- TIFF 6.0 tags written for AutoCAD `IMAGEATTACH`: no alpha channel, per-mode photometric, and X/Y resolution tags so sheets insert at true scale — also suits MicroStation and Civil 3D
+- PDF **All pages** writes one file per page, so each sheet attaches to its own drawing layer
+- Tests read the written files back and assert the tags AutoCAD depends on, including a pixel round-trip and multi-page directory checks
+
+Verified: CI build and test green on `windows-latest`; published win-x64 artifact produced.
+
 ## v2.2 (2026-09-10)
 
 File → CAD-grade raster import.
