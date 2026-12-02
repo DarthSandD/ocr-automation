@@ -1,0 +1,66 @@
+name: Release
+
+# Attaches the already-built win-x64 zip to a GitHub Release. This job does not
+# build: it takes the artifact produced by the Build workflow for the same commit
+# and uploads it, so the Release binary is the one CI compiled and tested.
+#
+# Written as a separate workflow rather than a step in Build.yml so the Build
+# stay read-only (contents: read). Only this job needs contents: write, and it
+# only runs on an explicit dispatch — never on every push.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the build to (must already exist)"
+        required: true
+      artifact_run_id:
+        description: "Run ID of the Build workflow whose artifact to publish"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  attach:
+    name: Attach build to release
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Download the built artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: OcrAutomation-win-x64
+          run-id: ${{ inputs.artifact_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: dist
+
+      # download-artifact restores the archive's contents, so re-zip them to get
+      # the same layout the previous release shipped (the exe at the top level
+      # of the zip, not nested in a folder).
+      - name: Re-zip for the release
+        shell: pwsh
+        run: |
+          $zip = "OcrAutomation-${{ inputs.tag }}-win-x64.zip"
+          Compress-Archive -Path dist/* -DestinationPath $zip -Force
+          $mib = [math]::Round((Get-Item $zip).Length / 1MB, 1)
+          Write-Host "built $zip ($mib MiB)"
+
+      # Deliberately no action-gh-release/softprops here: a third-party action
+      # would need its own tag pinning and review. gh is preinstalled on the
+      # runner and uploads with GITHUB_TOKEN, which is enough for this.
+      - name: Upload to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $zip = "OcrAutomation-${{ inputs.tag }}-win-x64.zip"
+          gh release view "${{ inputs.tag }}" --repo "${{ github.repository }}" | Out-Null
+          gh release upload "${{ inputs.tag }}" $zip --repo "${{ github.repository }}" --clobber
+          Write-Host "uploaded $zip to ${{ inputs.tag }}"
+          gh release view "${{ inputs.tag }}" --repo "${{ github.repository }}" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)B")'
