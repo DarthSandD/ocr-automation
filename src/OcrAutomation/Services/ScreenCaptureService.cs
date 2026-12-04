@@ -236,6 +236,21 @@ public class ScreenCaptureService : IScreenCaptureService
 
     [DllImport("shcore.dll", PreserveSig = false)]
     private static extern void GetDpiForMonitor(IntPtr hMonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    public Bitmap? GetClipboardImage()
+    {
+        if (!System.Windows.Clipboard.ContainsImage()) return null;
+        var src = System.Windows.Clipboard.GetImage();
+        if (src == null) return null;
+        // Convert BitmapSource -> Bitmap
+        using var ms = new System.IO.MemoryStream();
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(src));
+        enc.Save(ms);
+        ms.Position = 0;
+        using var tmp = new Bitmap(ms);
+        return new Bitmap(tmp);
+    }
 }
 
 // Extension methods

@@ -39,6 +39,7 @@ public partial class App : Application
         services.AddSingleton<IPreprocessingPipeline, PreprocessingPipeline>();
         services.AddSingleton<IAutomationService, AutomationService>();
         services.AddSingleton<IMappingService, MappingService>();
+        services.AddSingleton<IVectorizeService, VectorizeService>();
 
         // Register OCR engine (Tesseract only)
         services.AddSingleton<IOcrEngine, TesseractOcrEngine>();

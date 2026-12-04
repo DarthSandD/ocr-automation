@@ -10,12 +10,14 @@ A Windows 10/11 desktop utility for capturing a window or screen region, extract
 ## Quick start (no SDK needed)
 
 1. Launch `publish-loose/OcrAutomation.exe` (self-contained, official build).
-2. Click **Refresh Windows**, pick a target (or skip — Capture auto-picks the first usable window).
-3. Click **Capture Window**, **Capture Region**, or **Import** (PDF renders at 150/300/600 DPI with page navigation — detail fit for AutoCAD/MicroStation raster attach).
-4. Click **Run OCR** — the better of raw/preprocessed results wins (logged), with confidence shown.
-5. Click **To Rows** to clean the text into notepad rows, **Save Raster** to save the capture as PNG, or **Copy to Clipboard**.
-6. Click **Export TIFF** to write a CAD-ready raster for AutoCAD/MicroStation (see *CAD TIFF export* below).
-7. Click **Run Automation** to execute matching rules from `sample_mappings.json`.
+2. Click **Snip & Extract Text** — drag a region like Snipping Tool. OCR runs immediately and the text is copied to the clipboard and shown in the TEXT pane.
+3. Or **Paste Image** to read an image already on the clipboard (Win+Shift+S → paste here).
+4. Or **Import File** for a PDF/image, or **Capture Window** for a whole window (PDF renders at 150/300/600 DPI with page navigation).
+5. Click **To Rows** to clean the text into notepad rows, **Save PNG** to save the capture, or **Copy Text**.
+6. Click **Export TIFF** for a CAD-ready raster, or **Export SVG / Export DXF** to trace the raster into editable vector paths (see *Vector export* below).
+7. Click **Automate** to execute matching rules from `sample_mappings.json`.
+
+**Auto OCR** (on by default) runs OCR automatically after any capture or import and copies the result to the clipboard.
 
 Tesseract English data is bundled and extracted beside the executable on first start. Only Tesseract is used — the Windows Media OCR entry is a non-functional stub and is never selected.
 
@@ -46,6 +48,15 @@ Use **Load Rules** and **Save Rules** to manage JSON rules. Saving creates missi
 - **1-bit, CCITT Group 4** — smallest file, sharpest line work.
 
 Files carry no alpha channel, a correct photometric tag, and an X/Y resolution tag, so a 300 DPI sheet inserts at true scale (a 3000 px wide sheet lands 10 inches wide). With a PDF open, tick **All pages** to export one file per page for attaching to separate drawing layers. Files go to `Pictures\OcrAutomation`.
+
+## Vector export (raster → SVG / DXF)
+
+**Export SVG** and **Export DXF** trace the current capture, imported image, or PDF page into closed polylines:
+
+- **DXF** is AutoCAD R12 ASCII (`POLYLINE` / `VERTEX` / `SEQEND`, closed flag, layer `VECTOR`), so AutoCAD, LibreCAD, QCAD, MicroStation and Civil 3D open it without a translator. Y is flipped for CAD's Y-up axis.
+- **SVG** is a path per contour, useful for review and for editors that import paths.
+
+This is contour tracing, not symbol recognition: ink outlines become editable polylines, but text stays as outlines (run OCR for text) and arcs arrive as short segments. Threshold is Otsu by default; simplification is Douglas-Peucker at 1.5 px.
 
 ## Limitations
 

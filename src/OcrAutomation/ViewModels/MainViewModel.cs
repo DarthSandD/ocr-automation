@@ -21,6 +21,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IMappingService _mappingService;
     private readonly List<IOcrEngine> _ocrEngines;
     private readonly ITiffExportService _tiffExport = new TiffExportService();
+    private readonly IVectorizeService _vectorizeService;
 
     // Config
     private const double LowConfidenceThreshold = 0.6;
@@ -32,7 +33,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private string _ocrText = string.Empty;
 
     [ObservableProperty]
-    private double _confidence;
+    [NotifyPropertyChangedFor(nameof(HasConfidence))]
+    private double _confidence = -1;
+
+    public bool HasConfidence => Confidence >= 0;
 
     public IReadOnlyList<string> OcrEngineOptions { get; } = new[] { "Tesseract OCR" };
 
@@ -46,7 +50,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         "Grayscale 8-bit (AutoCAD safe)",
         "Colour 24-bit",
-        "Black &amp; white 1-bit (G4)",
+        "Black & white 1-bit (G4)",
     };
 
     [ObservableProperty]
@@ -79,8 +83,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private bool _isBusy;
 
+    /// <summary>When true, capture/import automatically runs OCR and copies text.</summary>
     [ObservableProperty]
-    private string _statusMessage = "Ready";
+    private bool _autoOcrOnCapture = true;
+
+    [ObservableProperty]
+    private string _statusMessage = "Ready — click Snip & Extract Text";
 
     [ObservableProperty]
     private List<WindowInfo> _availableWindows = new();
@@ -168,13 +176,15 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         IPreprocessingPipeline preprocessingPipeline,
         IAutomationService automationService,
         IMappingService mappingService,
-        IEnumerable<IOcrEngine> ocrEngines)
+        IEnumerable<IOcrEngine> ocrEngines,
+        IVectorizeService? vectorizeService = null)
     {
         _captureService = captureService;
         _preprocessingPipeline = preprocessingPipeline;
         _automationService = automationService;
         _mappingService = mappingService;
         _ocrEngines = ocrEngines.ToList();
+        _vectorizeService = vectorizeService ?? new VectorizeService();
 
         _ = LoadMappingsAsync();
     }
@@ -232,6 +242,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
             AddLog("Window captured successfully.");
             StatusMessage = "Capture complete";
+
+            if (AutoOcrOnCapture)
+                await RecognizeCurrentCaptureAsync();
         }
         catch (Exception ex)
         {
@@ -278,6 +291,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
                 AddLog("Region captured successfully.");
                 StatusMessage = "Capture complete";
+
+                if (AutoOcrOnCapture)
+                    await RecognizeCurrentCaptureAsync();
             }
             finally
             {
@@ -299,6 +315,100 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>
+    /// Snipping-tool flow: pick a screen region, capture it, and immediately run
+    /// OCR, then copy the text to the clipboard. One press gives text on the
+    /// clipboard and in the TEXT pane, so it can be pasted straight into the
+    /// target application without a second button press.
+    /// </summary>
+    [RelayCommand]
+    private async Task SnipAndExtractAsync()
+    {
+        // Reuse the region selector but do not route through the old two-step
+        // path: capture, OCR, clipboard in one action.
+        CaptureRegion? region = null;
+        var mainWindow = System.Windows.Application.Current.MainWindow;
+        var previousState = mainWindow?.WindowState;
+        try
+        {
+            IsBusy = true;
+            StatusMessage = "Select region...";
+            if (mainWindow != null) mainWindow.WindowState = WindowState.Minimized;
+            await Task.Delay(300);
+            region = await _captureService.SelectRegionAsync();
+        }
+        finally
+        {
+            if (mainWindow != null)
+            {
+                mainWindow.WindowState = previousState ?? WindowState.Normal;
+                mainWindow.Activate();
+            }
+        }
+
+        if (region == null)
+        {
+            AddLog("Snip cancelled.");
+            StatusMessage = "Snip cancelled";
+            IsBusy = false;
+            return;
+        }
+
+        try
+        {
+            AddLog($"Snip region: {region.X},{region.Y} {region.Width}x{region.Height}");
+            _lastTargetWindow = Utilities.Win32Api.GetForegroundWindow();
+            _lastCapturedBitmap = await _captureService.CaptureRegionAsync(region);
+            CapturedImage = ConvertBitmapToBitmapSource(_lastCapturedBitmap);
+            AddLog("Snip captured.");
+
+            await RecognizeCurrentCaptureAsync();
+        }
+        catch (Exception ex)
+        {
+            AddLog($"Error during snip: {ex.Message}");
+            StatusMessage = "Snip failed";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Pulls an image from the clipboard and OCRs it (Win+Shift+S -> here).</summary>
+    [RelayCommand]
+    private async Task ExtractFromClipboardAsync()
+    {
+        try
+        {
+            IsBusy = true;
+            var bmp = _captureService.GetClipboardImage();
+            if (bmp == null)
+            {
+                AddLog("Clipboard has no image. Copy an image or use Snip & Extract.");
+                StatusMessage = "No clipboard image";
+                return;
+            }
+
+            DisposeCapturedImage();
+            _lastCapturedBitmap = bmp;
+            _lastTargetWindow = null;
+            CapturedImage = ConvertBitmapToBitmapSource(_lastCapturedBitmap);
+            AddLog($"Clipboard image: {bmp.Width}x{bmp.Height}.");
+
+            await RecognizeCurrentCaptureAsync();
+        }
+        catch (Exception ex)
+        {
+            AddLog($"Error reading clipboard: {ex.Message}");
+            StatusMessage = "Clipboard failed";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     [RelayCommand]
     private async Task RunOcrAsync()
     {
@@ -312,54 +422,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         try
         {
             IsBusy = true;
-            StatusMessage = $"Running OCR with {SelectedOcrEngine}...";
-            AddLog($"Running OCR with {SelectedOcrEngine}...");
-
-            using var processed = _preprocessingPipeline.Process(_lastCapturedBitmap);
-            AddLog("Image preprocessing complete.");
-
-            // Select OCR engine (Tesseract only — the only bundled engine)
-            var engine = _ocrEngines.OfType<TesseractOcrEngine>().FirstOrDefault();
-
-            if (engine == null || !engine.IsAvailable)
-            {
-                var detail = engine?.LastInitError;
-                AddLog("No OCR engine available." + (detail != null ? $" Init error: {detail}" : ""));
-                StatusMessage = "No OCR engine";
-                return;
-            }
-
-            // Perform OCR on BOTH raw and preprocessed images; keep the better result.
-            // (Preprocessing can destroy clean screenshots, raw can miss noisy scans.)
-            var rawResult = await engine.RecognizeAsync(_lastCapturedBitmap);
-            var proResult = await engine.RecognizeAsync(processed);
-            var result = PickBetterOcrResult(rawResult, proResult);
-            AddLog($"OCR path winner: {result.EngineName}.");
-
-            OcrText = result.Text;
-            Confidence = result.Confidence;
-
-            AddLog($"OCR completed. Confidence: {Confidence:P2}");
-
-            if (string.IsNullOrWhiteSpace(result.Text))
-            {
-                AddLog("No text recognized — try a larger region / different window, or disable preprocessing for clean screenshots.");
-            }
-            else if (result.Text.Length > 0)
-            {
-                var preview = result.Text.Length > 200
-                    ? result.Text.Substring(0, 200) + "..."
-                    : result.Text;
-                AddLog($"Recognized text ({result.BoundingBoxes.Count} word(s)):\n{preview}");
-            }
-
-            // Check low confidence
-            if (Confidence < LowConfidenceThreshold)
-            {
-                AddLog($"WARNING: Low confidence ({Confidence:P2}). Automation may be unreliable.");
-            }
-
-            StatusMessage = $"OCR done ({Confidence:P0} confidence)";
+            await RecognizeCurrentCaptureAsync();
         }
         catch (Exception ex)
         {
@@ -370,6 +433,77 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Runs OCR on the current capture and lands the text in the TEXT pane and
+    /// on the clipboard. Shared by Run OCR, Snip &amp; Extract and Extract from
+    /// Clipboard so every entry point behaves the same way.
+    /// </summary>
+    private async Task RecognizeCurrentCaptureAsync()
+    {
+        if (_lastCapturedBitmap == null) return;
+
+        StatusMessage = $"Running OCR with {SelectedOcrEngine}...";
+        AddLog($"Running OCR with {SelectedOcrEngine}...");
+
+        using var processed = _preprocessingPipeline.Process(_lastCapturedBitmap);
+        AddLog("Image preprocessing complete.");
+
+        // Select OCR engine (Tesseract only — the only bundled engine)
+        var engine = _ocrEngines.OfType<TesseractOcrEngine>().FirstOrDefault();
+
+        if (engine == null || !engine.IsAvailable)
+        {
+            var detail = engine?.LastInitError;
+            AddLog("No OCR engine available." + (detail != null ? $" Init error: {detail}" : ""));
+            StatusMessage = "No OCR engine";
+            return;
+        }
+
+        // Perform OCR on BOTH raw and preprocessed images; keep the better result.
+        // (Preprocessing can destroy clean screenshots, raw can miss noisy scans.)
+        var rawResult = await engine.RecognizeAsync(_lastCapturedBitmap);
+        var proResult = await engine.RecognizeAsync(processed);
+        var result = PickBetterOcrResult(rawResult, proResult);
+        AddLog($"OCR path winner: {result.EngineName}.");
+
+        OcrText = result.Text;
+        Confidence = result.Confidence;
+
+        AddLog($"OCR completed. Confidence: {Confidence:P2}");
+
+        if (string.IsNullOrWhiteSpace(result.Text))
+        {
+            AddLog("No text recognized — try a larger region / different window, or disable preprocessing for clean screenshots.");
+        }
+        else
+        {
+            var preview = result.Text.Length > 200
+                ? result.Text.Substring(0, 200) + "..."
+                : result.Text;
+            AddLog($"Recognized text ({result.BoundingBoxes.Count} word(s)):\n{preview}");
+
+            // Snipping-tool behaviour: the extracted text is already on the
+            // clipboard, so the next Ctrl+V anywhere pastes it.
+            try
+            {
+                System.Windows.Clipboard.SetText(result.Text);
+                AddLog("Text copied to clipboard automatically.");
+            }
+            catch (Exception clipEx)
+            {
+                AddLog($"Could not copy to clipboard: {clipEx.Message}");
+            }
+        }
+
+        // Check low confidence
+        if (Confidence < LowConfidenceThreshold)
+        {
+            AddLog($"WARNING: Low confidence ({Confidence:P2}). Automation may be unreliable.");
+        }
+
+        StatusMessage = $"OCR done ({Confidence:P0} confidence)";
     }
 
     [RelayCommand]
@@ -679,6 +813,59 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>
+    /// Exports the current capture as a vector file (SVG or DXF). DXF R12 is
+    /// readable by AutoCAD, LibreCAD, QCAD and MicroStation; SVG is useful for
+    /// review and for editors that import paths.
+    /// </summary>
+    [RelayCommand]
+    private async Task ExportVectorAsync(string? formatArg)
+    {
+        if (_lastCapturedBitmap == null)
+        {
+            AddLog("Nothing to vectorize — capture, import, or open a PDF page first.");
+            return;
+        }
+
+        var format = string.Equals(formatArg, "dxf", StringComparison.OrdinalIgnoreCase)
+            ? VectorFormat.Dxf
+            : VectorFormat.Svg;
+        var ext = format == VectorFormat.Dxf ? "dxf" : "svg";
+        var label = format == VectorFormat.Dxf ? "DXF (AutoCAD R12)" : "SVG";
+
+        try
+        {
+            IsBusy = true;
+            StatusMessage = $"Vectorizing to {label}...";
+            var bitmap = _lastCapturedBitmap;
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "OcrAutomation");
+            Directory.CreateDirectory(dir);
+            var stem = string.IsNullOrWhiteSpace(ImportedFileName)
+                ? $"capture_{DateTime.Now:yyyyMMdd_HHmmss}"
+                : Path.GetFileNameWithoutExtension(ImportedFileName);
+            var path = Path.Combine(dir, $"{stem}.{ext}");
+
+            var result = await Task.Run(() =>
+                _vectorizeService.Vectorize(bitmap, path, format,
+                    new VectorizeOptions { FlipY = format == VectorFormat.Dxf }));
+
+            AddLog($"Vector {label} written: {result.FilePath} ({result.ContourCount} contours, {result.PointCount} points).");
+            if (format == VectorFormat.Dxf)
+                AddLog("DXF: attach/import in AutoCAD with INSERT or use as a tracing base. Text is traced as outlines, not editable text.");
+            StatusMessage = $"{label} exported";
+        }
+        catch (Exception ex)
+        {
+            AddLog($"Error exporting vector: {ex.Message}");
+            StatusMessage = "Vector export failed";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     private static string SuffixFor(TiffColorMode mode) => mode switch
     {
         TiffColorMode.Color24 => "_color",
@@ -738,6 +925,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 CapturedImage = ConvertBitmapToBitmapSource(_lastCapturedBitmap);
                 AddLog($"Image imported: {ImportedFileName} ({_lastCapturedBitmap.Width}x{_lastCapturedBitmap.Height}). Ready for OCR.");
                 StatusMessage = "Import complete";
+
+                if (AutoOcrOnCapture)
+                    await RecognizeCurrentCaptureAsync();
             }
         }
         catch (Exception ex)
@@ -776,6 +966,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             PdfPage = zeroBasedPage + 1;
             AddLog($"Page {PdfPage}/{PdfPageCount} rasterized at {dpi} DPI ({_lastCapturedBitmap.Width}x{_lastCapturedBitmap.Height}). CAD-ready PNG via Save Raster.");
             StatusMessage = "Import complete";
+
+            if (AutoOcrOnCapture)
+                await RecognizeCurrentCaptureAsync();
         }
         catch (Exception ex)
         {

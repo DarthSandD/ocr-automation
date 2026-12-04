@@ -84,6 +84,10 @@ if (-not $SkipCapture) {
 $ok = (Try-Btn "Export TIFF") -and $ok
 Start-Sleep -Seconds 8
 
+# Vector export (v2.4+). Non-fatal: older builds have no DXF button.
+$null = Try-Btn "Export DXF"
+Start-Sleep -Seconds 5
+
 Dump-Ui
 Get-ChildItem $outDir -ErrorAction SilentlyContinue |
   Format-Table Name, Length, LastWriteTime -AutoSize |

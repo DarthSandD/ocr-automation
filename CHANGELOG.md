@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.4.0 (2026-12-04)
+
+Snip-to-text workflow and raster-to-vector export.
+
+- **Snip & Extract Text**: one action selects a screen region, runs OCR, and copies the text to the clipboard — the same flow as Windows Snipping Tool text extraction, but the result lands in the app's TEXT notepad automatically
+- **Paste Image**: grabs an image from the clipboard (e.g. Win+Shift+S) and extracts its text
+- **Auto OCR** toggle (on by default): capture, import, and PDF page renders run OCR automatically and copy text to the clipboard
+- **Export SVG / Export DXF**: traces the current raster into vector paths. DXF is AutoCAD R12 with closed POLYLINE entities (readable by AutoCAD, LibreCAD, QCAD, MicroStation); SVG is for review/editing
+- Vectorizer uses Otsu thresholding and Douglas-Peucker simplification; DXF coordinates are Y-flipped for CAD
+- UI layout fix: CAD RASTER bar no longer overlays the selector row
+
 ## v2.3.0 (2026-12-02)
 
 CAD-ready TIFF export.

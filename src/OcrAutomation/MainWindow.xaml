@@ -14,6 +14,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="150"/>
         </Grid.RowDefinitions>
@@ -28,12 +29,13 @@
                 <TextBlock Text="⚙" FontSize="22" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <TextBlock Text="OCR AUTOMATION" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0"/>
                 <Border Background="{StaticResource Surface2Brush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
-                    <TextBlock Text="v2.1" FontSize="11" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                    <TextBlock Text="v2.4.0" FontSize="11" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
                 </Border>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Confidence, StringFormat='{}{0:P0}'}" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0"
-                           Foreground="{Binding Confidence, Converter={StaticResource ConfidenceToColorConverter}}"/>
+                           Foreground="{Binding Confidence, Converter={StaticResource ConfidenceToColorConverter}}"
+                           Visibility="{Binding HasConfidence, Converter={StaticResource BoolToVisibilityConverter}}"/>
                 <Border Background="{StaticResource Surface2Brush}" CornerRadius="10" Padding="10,4">
                     <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{StaticResource MutedBrush}" FontStyle="Italic"/>
                 </Border>
@@ -42,20 +44,31 @@
 
         <!-- Command bar -->
         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
-            <Button Content="Capture Window" Command="{Binding CaptureWindowCommand}" Style="{StaticResource BtnPrimary}"/>
-            <Button Content="Import" Command="{Binding ImportFileCommand}" Style="{StaticResource BtnPrimary}"/>
-            <Button Content="Run OCR" Command="{Binding RunOcrCommand}" Style="{StaticResource BtnPrimary}"/>
-            <Button Content="Capture Region" Command="{Binding CaptureRegionCommand}" Style="{StaticResource BtnGhost}"/>
-            <Button Content="Refresh" Command="{Binding RefreshWindowsCommand}" Style="{StaticResource BtnGhost}"/>
+            <Button Content="Snip &amp; Extract Text" Command="{Binding SnipAndExtractCommand}" Style="{StaticResource BtnPrimary}"
+                    ToolTip="Select a screen region like Snipping Tool. OCR runs immediately and the text is copied to the clipboard."/>
+            <Button Content="Paste Image" Command="{Binding ExtractFromClipboardCommand}" Style="{StaticResource BtnPrimary}"
+                    ToolTip="Read an image from the clipboard (Win+Shift+S, then paste here) and extract its text."/>
+            <Button Content="Copy Text" Command="{Binding CopyToClipboardCommand}" Style="{StaticResource BtnGhost}"/>
+            <CheckBox Content="Auto OCR" IsChecked="{Binding AutoOcrOnCapture, Mode=TwoWay}" VerticalAlignment="Center" Margin="10,0,0,0"
+                      ToolTip="When on, any capture or import runs OCR automatically and copies text to the clipboard."/>
+        </StackPanel>
+
+        <!-- Secondary tools -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,10">
+            <TextBlock Text="More" Foreground="{StaticResource MutedBrush}" FontSize="11"
+                       VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <Button Content="Capture Window" Command="{Binding CaptureWindowCommand}" Style="{StaticResource BtnGhost}"/>
+            <Button Content="Import File" Command="{Binding ImportFileCommand}" Style="{StaticResource BtnGhost}"/>
+            <Button Content="Refresh Windows" Command="{Binding RefreshWindowsCommand}" Style="{StaticResource BtnGhost}"/>
+            <Button Content="Run OCR" Command="{Binding RunOcrCommand}" Style="{StaticResource BtnGhost}"/>
             <Button Content="To Rows" Command="{Binding ArrangeRowsCommand}" Style="{StaticResource BtnGhost}"/>
-            <Button Content="Save Raster" Command="{Binding SaveRasterCommand}" Style="{StaticResource BtnGhost}"/>
+            <Button Content="Save PNG" Command="{Binding SaveRasterCommand}" Style="{StaticResource BtnGhost}"/>
             <Button Content="Automate" Command="{Binding RunAutomationCommand}" Style="{StaticResource BtnGhost}"/>
-            <Button Content="Copy" Command="{Binding CopyToClipboardCommand}" Style="{StaticResource BtnGhost}"/>
             <Button Content="Undo" Command="{Binding UndoCommand}" Style="{StaticResource BtnGhost}"/>
         </StackPanel>
 
         <!-- Selectors -->
-        <Grid Grid.Row="2" Margin="0,0,0,10">
+        <Grid Grid.Row="3" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
@@ -80,7 +93,7 @@
         </Grid>
 
         <!-- Export bar: everything that turns a capture into a CAD raster -->
-        <Border Grid.Row="2" Style="{StaticResource ExportBar}" Margin="0,0,0,10">
+        <Border Grid.Row="4" Style="{StaticResource ExportBar}" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -111,19 +124,27 @@
                           Content="All pages"
                           ToolTip="Write every PDF page. Each page becomes its own file so it can be attached to a separate drawing layer."/>
 
-                <Button Grid.Column="4" Content="Export TIFF" Margin="14,0,0,0"
-                        Command="{Binding ExportTiffCommand}" Style="{StaticResource BtnAccent}"/>
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="14,0,0,0">
+                    <Button Content="Export TIFF" Command="{Binding ExportTiffCommand}" Style="{StaticResource BtnAccent}"
+                            ToolTip="Write the current capture/image/PDF page as a TIFF AutoCAD can attach with IMAGEATTACH."/>
+                    <Button Content="Export SVG" Command="{Binding ExportVectorCommand}" CommandParameter="svg"
+                            Style="{StaticResource BtnGhost}" Margin="8,0,0,0"
+                            ToolTip="Trace the capture into vector paths as SVG."/>
+                    <Button Content="Export DXF" Command="{Binding ExportVectorCommand}" CommandParameter="dxf"
+                            Style="{StaticResource BtnGhost}" Margin="8,0,0,0"
+                            ToolTip="Trace the capture into AutoCAD R12 DXF polylines for CAD editing."/>
+                </StackPanel>
 
                 <TextBlock Grid.Column="5" Margin="14,0,0,0" VerticalAlignment="Center"
                            Foreground="{StaticResource MutedBrush}" FontSize="11"
                            TextTrimming="CharacterEllipsis"
-                           Text="TIFF 6.0 · no alpha · DPI tag written · AutoCAD, MicroStation, Civil 3D"
+                           Text="TIFF 6.0 · AutoCAD / MicroStation / Civil 3D · SVG · DXF R12"
                            HorizontalAlignment="Right"/>
             </Grid>
         </Border>
 
         <!-- Main cards -->
-        <Grid Grid.Row="4" Margin="0,0,0,10">
+        <Grid Grid.Row="5" Margin="0,0,0,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1*"/>
                 <ColumnDefinition Width="1*"/>
@@ -150,7 +171,7 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
-                        <TextBlock Text="TEXT" Style="{StaticResource CardTitle}" DockPanel.Dock="Left" Margin="0,0,0,0"/>
+                        <TextBlock Text="TEXT — EXTRACTED, READY TO PASTE" Style="{StaticResource CardTitle}" DockPanel.Dock="Left" Margin="0,0,0,0"/>
                         <Button Content="📋 Copy" Command="{Binding CopyToClipboardCommand}" Style="{StaticResource BtnGhost}" DockPanel.Dock="Right" Padding="8,2" FontSize="12" Margin="0,0,0,0"/>
                     </DockPanel>
                     <TextBox Grid.Row="1" Text="{Binding OcrText, Mode=OneWay}" IsReadOnly="True"
@@ -182,7 +203,7 @@
         </Grid>
 
         <!-- Log -->
-        <Border Grid.Row="5" Style="{StaticResource Card}">
+        <Border Grid.Row="6" Style="{StaticResource Card}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
