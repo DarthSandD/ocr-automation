@@ -44,7 +44,7 @@ def decode(f, endian, typ, count, valoff, raw, size):
     if not tc: return f"<type {typ} count {count}>"
     fmt_ch, bpe = tc
     total = bpe * count
-    inline = (8 if size==2 else 12)
+    inline = 4 if size == 2 else 8
     if total <= inline:
         data = raw[(8 if size==2 else 12):(8 if size==2 else 12)+total]
     else:
