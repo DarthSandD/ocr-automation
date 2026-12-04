@@ -57,8 +57,13 @@ jobs:
 
       # Tests run after the build so a compile error is reported once, by the
       # build, rather than as several hundred "type not found" test failures.
+      # --logger console verbosity normal: failed test names + messages end up
+      # in the step annotation / summary, readable without an auth token.
       - name: Test
-        run: dotnet test OcrAutomation.sln -c Release --no-build --logger "trx;LogFileName=test-results.trx"
+        run: >
+          dotnet test OcrAutomation.sln -c Release --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --logger "console;verbosity=normal"
 
       - name: Upload test results
         if: always()
