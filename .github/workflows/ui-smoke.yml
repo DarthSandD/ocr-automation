@@ -1,0 +1,128 @@
+name: UI smoke
+
+# Real-use smoke on a Windows desktop runner: download a released build, launch
+# the WPF app, drive Export TIFF through UIA, and verify the written file with
+# both GDI+ decode and the TIFF tag inspector. This proves the button->app->file
+# path on actual Windows — something unit tests and this Android dev box cannot.
+#
+# It does NOT prove AutoCAD/MicroStation rendering. Attach the artifact TIFF in
+# a CAD seat for that final check.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to smoke (default v2.3.0)"
+        required: false
+        default: "v2.3.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Export TIFF smoke
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout (scripts only)
+        uses: actions/checkout@v4
+
+      - name: Set up Python (for tag inspector)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Download release zip
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ inputs.tag }}"
+          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "v2.3.0" }
+          $dir = "smoke"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          gh release download $tag --repo "${{ github.repository }}" --pattern "*win-x64.zip" --dir $dir --clobber
+          $zip = Get-ChildItem $dir -Filter *.zip | Select-Object -First 1
+          if (-not $zip) { throw "no release zip found for $tag" }
+          Expand-Archive -Path $zip.FullName -DestinationPath "$dir/app" -Force
+          $exe = Get-ChildItem "$dir/app" -Recurse -Filter OcrAutomation.exe | Select-Object -First 1
+          if (-not $exe) { throw "OcrAutomation.exe not found in zip" }
+          Write-Host "EXE=$($exe.FullName)"
+          "EXE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Launch app
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath $env:EXE -PassThru
+          "PID=$($p.Id)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { throw "OcrAutomation exited early with code $($p.ExitCode)" }
+          Write-Host "launched pid $($p.Id)"
+
+      - name: Run UIA smoke
+        id: smoke
+        shell: pwsh
+        run: |
+          $log = "smoke/smoke.log"
+          & powershell -ExecutionPolicy Bypass -File tools/uia_smoke_tiff.ps1 *>&1 | Tee-Object -FilePath $log
+          $rc = $LASTEXITCODE
+          "SMOKE_RC=$rc" | Out-File -FilePath $env:GITHUB_ENV -Append
+          if ($rc -ne 0) { Write-Warning "smoke exited $rc (will collect artifacts then fail)"; exit 0 }
+          # capture the new tiff path for later steps
+          $line = Select-String -Path $log -Pattern '^NEW_TIFF:(.+)$' | Select-Object -First 1
+          if ($line) { "TIFF=$($line.Matches.Groups[1].Value)" | Out-File -FilePath $env:GITHUB_ENV -Append }
+
+      - name: Screenshot desktop (debug)
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("smoke/desktop.png")
+          $g.Dispose(); $bmp.Dispose()
+
+      - name: Inspect TIFF tags
+        if: always()
+        shell: pwsh
+        run: |
+          $outDir = Join-Path $env:USERPROFILE "Pictures\OcrAutomation"
+          $tiffs = @(Get-ChildItem $outDir -Filter *.tif -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+          if ($tiffs.Count -eq 0) { Write-Warning "no tiff found to inspect"; exit 0 }
+          New-Item -ItemType Directory -Force -Path smoke/tiffs | Out-Null
+          foreach ($t in $tiffs | Select-Object -First 3) { Copy-Item $t.FullName smoke/tiffs/ }
+          $files = @(Get-ChildItem smoke/tiffs -Filter *.tif | Select-Object -ExpandProperty FullName)
+          if ($files.Count -eq 0) { Write-Warning "no tiff copied"; exit 0 }
+          & python tools/inspect_tiff.py @files *>&1 | Tee-Object -FilePath smoke/inspect.log
+          if ($LASTEXITCODE -ne 0) { throw "inspect_tiff reported FAIL" }
+
+      - name: Stop app
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:PID) { Stop-Process -Id $env:PID -Force -ErrorAction SilentlyContinue }
+          Get-Process OcrAutomation -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+      - name: Upload smoke artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-smoke-${{ inputs.tag || 'v2.3.0' }}
+          path: |
+            smoke/**
+          retention-days: 14
+
+      - name: Fail if smoke failed
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:SMOKE_RC -and $env:SMOKE_RC -ne '0') {
+            throw "UIA smoke failed with exit code $env:SMOKE_RC — see smoke/smoke.log and desktop.png artifacts"
+          }
