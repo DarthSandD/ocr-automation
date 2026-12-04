@@ -64,9 +64,14 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $before = @(Get-ChildItem $outDir -Filter *.tif -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
 Say ("OUTDIR:{0} BEFORE:{1}" -f $outDir, $before.Count)
 
-# Hosted runners often have no user windows. Open Notepad as a capture target.
-$note = Start-Process notepad -PassThru -ErrorAction SilentlyContinue
-Start-Sleep -Seconds 2
+# Hosted runners often have no capturable user windows, or mark them elevated.
+# Create a plain non-elevated WinForms window in a separate process as a stable
+# capture target with readable text on it.
+$target = Start-Process powershell -PassThru -ArgumentList @(
+  '-NoProfile','-STA','-Command',
+  "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $f=New-Object System.Windows.Forms.Form; $f.Text='OCR_SMOKE_TARGET'; $f.Size=New-Object System.Drawing.Size(640,360); $f.StartPosition='CenterScreen'; $f.BackColor=[System.Drawing.Color]::White; $l=New-Object System.Windows.Forms.Label; $l.Text='OCR AUTOMATION SMOKE TARGET 123'; $l.Font=New-Object System.Drawing.Font('Arial',24); $l.AutoSize=$true; $l.Location=New-Object System.Drawing.Point(40,120); $f.Controls.Add($l); $f.TopMost=$true; $f.ShowDialog() | Out-Null"
+)
+Start-Sleep -Seconds 3
 
 $ok = $true
 $ok = (Try-Btn "Refresh") -and $ok
@@ -81,7 +86,7 @@ Get-ChildItem $outDir -ErrorAction SilentlyContinue |
   Format-Table Name, Length, LastWriteTime -AutoSize |
   Out-String | Out-File -FilePath (Join-Path $DiagDir "outdir.txt") -Encoding utf8
 
-if ($note -and -not $note.HasExited) { Stop-Process -Id $note.Id -Force -ErrorAction SilentlyContinue }
+if ($target -and -not $target.HasExited) { Stop-Process -Id $target.Id -Force -ErrorAction SilentlyContinue }
 
 $after = @(Get-ChildItem $outDir -Filter *.tif -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
 $new = @($after | Where-Object { $before -notcontains $_.FullName })
