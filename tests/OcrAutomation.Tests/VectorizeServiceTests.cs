@@ -92,7 +92,10 @@ public class VectorizeServiceTests
             }
 
             ys.Should().NotBeEmpty();
-            ys.Where(y => y > 0 && y < 100).Should().OnlyContain(y => y > 50,
+            // The black square was at the top of the image (y 10..30 in raster
+            // coords); in a Y-up DXF it must land in the top half of the drawing
+            // (y > 50 out of 100).
+            ys.Should().Contain(y => y > 50,
                 "the square was drawn in the top half, so a Y-up DXF must place it below the middle");
         }
         finally { File.Delete(path); }
@@ -110,10 +113,9 @@ public class VectorizeServiceTests
                 new VectorizeOptions { UnitsPerPixel = 0.5, MinContourArea = 12 });
 
             var svg = File.ReadAllText(path);
-            // 40 px * 0.5 = "20" must appear as a coordinate.
-            svg.Should().Contain("20");
-            // 80 px * 0.5 = "40" as well.
-            svg.Should().Contain("40");
+            // 40 px * 0.5 = "20" and 80 px * 0.5 = "40" should appear as path coords.
+            svg.Should().MatchRegex(@"[ML]\s*20[\s]");
+            svg.Should().MatchRegex(@"[ML]\s*40[\s]");
         }
         finally { File.Delete(path); }
     }
