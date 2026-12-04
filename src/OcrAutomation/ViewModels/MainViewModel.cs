@@ -142,7 +142,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             g.DrawRectangle(pen, 40, 40, width - 80, height - 80);
             g.DrawLine(pen, 40, height / 2, width - 40, height / 2);
             g.DrawLine(pen, width / 2, 40, width / 2, height - 40);
-            using var font = new Font("Arial", 36, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var font = new System.Drawing.Font("Arial", 36, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
             using var brush = new SolidBrush(Color.Black);
             g.DrawString("OCR AUTOMATION SMOKE TARGET 123", font, brush, 60f, 80f);
             g.DrawString("CAD TIFF EXPORT", font, brush, 60f, height - 140f);
