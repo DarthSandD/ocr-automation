@@ -11,12 +11,17 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to smoke (default v2.3.0)"
+        description: "Release tag to smoke (used when artifact_run_id is empty)"
         required: false
         default: "v2.3.0"
+      artifact_run_id:
+        description: "Build workflow run ID to download OcrAutomation-win-x64 from (overrides tag)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ui-smoke-${{ github.ref }}
@@ -37,21 +42,28 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Download release zip
+      - name: Download build
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $runId = "${{ inputs.artifact_run_id }}"
           $tag = "${{ inputs.tag }}"
           if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "v2.3.0" }
           $dir = "smoke"
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          gh release download $tag --repo "${{ github.repository }}" --pattern "*win-x64.zip" --dir $dir --clobber
-          $zip = Get-ChildItem $dir -Filter *.zip | Select-Object -First 1
-          if (-not $zip) { throw "no release zip found for $tag" }
-          Expand-Archive -Path $zip.FullName -DestinationPath "$dir/app" -Force
+          New-Item -ItemType Directory -Force -Path "$dir/app" | Out-Null
+          if (-not [string]::IsNullOrWhiteSpace($runId)) {
+            Write-Host "Downloading artifact OcrAutomation-win-x64 from run $runId"
+            gh run download $runId --repo "${{ github.repository }}" -n OcrAutomation-win-x64 -D "$dir/app"
+          } else {
+            Write-Host "Downloading release $tag"
+            gh release download $tag --repo "${{ github.repository }}" --pattern "*win-x64.zip" --dir $dir --clobber
+            $zip = Get-ChildItem $dir -Filter *.zip | Select-Object -First 1
+            if (-not $zip) { throw "no release zip found for $tag" }
+            Expand-Archive -Path $zip.FullName -DestinationPath "$dir/app" -Force
+          }
           $exe = Get-ChildItem "$dir/app" -Recurse -Filter OcrAutomation.exe | Select-Object -First 1
-          if (-not $exe) { throw "OcrAutomation.exe not found in zip" }
+          if (-not $exe) { throw "OcrAutomation.exe not found" }
           Write-Host "EXE=$($exe.FullName)"
           "EXE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
 
