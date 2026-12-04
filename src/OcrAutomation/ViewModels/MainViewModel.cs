@@ -128,6 +128,33 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private Bitmap? _lastCapturedBitmap;
     private IntPtr? _lastTargetWindow;
 
+    /// <summary>
+    /// Test/smoke hook: loads a deterministic in-memory bitmap so Export TIFF can
+    /// be exercised without window capture or file dialogs. Not used by the UI.
+    /// </summary>
+    public void LoadSmokeCapture(int width = 1200, int height = 800)
+    {
+        var bmp = new Bitmap(width, height);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.Clear(Color.White);
+            using var pen = new Pen(Color.Black, 4);
+            g.DrawRectangle(pen, 40, 40, width - 80, height - 80);
+            g.DrawLine(pen, 40, height / 2, width - 40, height / 2);
+            g.DrawLine(pen, width / 2, 40, width / 2, height - 40);
+            using var font = new Font("Arial", 36, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var brush = new SolidBrush(Color.Black);
+            g.DrawString("OCR AUTOMATION SMOKE TARGET 123", font, brush, 60f, 80f);
+            g.DrawString("CAD TIFF EXPORT", font, brush, 60f, height - 140f);
+        }
+
+        _lastCapturedBitmap?.Dispose();
+        _lastCapturedBitmap = bmp;
+        CapturedImage = ConvertBitmapToBitmapSource(_lastCapturedBitmap);
+        AddLog($"Smoke capture loaded ({width}x{height}).");
+        StatusMessage = "Smoke capture loaded";
+    }
+
     public void DisposeCapturedImage()
     {
         _lastCapturedBitmap?.Dispose();

@@ -1,5 +1,6 @@
 param(
-  [string]$DiagDir = "smoke"
+  [string]$DiagDir = "smoke",
+  [switch]$SkipCapture
 )
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -64,20 +65,22 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $before = @(Get-ChildItem $outDir -Filter *.tif -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
 Say ("OUTDIR:{0} BEFORE:{1}" -f $outDir, $before.Count)
 
-# Hosted runners often have no capturable user windows, or mark them elevated.
-# Create a plain non-elevated WinForms window in a separate process as a stable
-# capture target with readable text on it.
-$target = Start-Process powershell -PassThru -ArgumentList @(
-  '-NoProfile','-STA','-Command',
-  "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $f=New-Object System.Windows.Forms.Form; $f.Text='OCR_SMOKE_TARGET'; $f.Size=New-Object System.Drawing.Size(640,360); $f.StartPosition='CenterScreen'; $f.BackColor=[System.Drawing.Color]::White; $l=New-Object System.Windows.Forms.Label; $l.Text='OCR AUTOMATION SMOKE TARGET 123'; $l.Font=New-Object System.Drawing.Font('Arial',24); $l.AutoSize=$true; $l.Location=New-Object System.Drawing.Point(40,120); $f.Controls.Add($l); $f.TopMost=$true; $f.ShowDialog() | Out-Null"
-)
-Start-Sleep -Seconds 3
-
+$target = $null
 $ok = $true
-$ok = (Try-Btn "Refresh") -and $ok
-Start-Sleep -Seconds 3
-$ok = (Try-Btn "Capture Window") -and $ok
-Start-Sleep -Seconds 5
+if (-not $SkipCapture) {
+  # Hosted runners often have no capturable user windows, or mark them elevated.
+  # Create a plain WinForms window in a separate process as a stable target.
+  $target = Start-Process powershell -PassThru -ArgumentList @(
+    '-NoProfile','-STA','-Command',
+    "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $f=New-Object System.Windows.Forms.Form; $f.Text='OCR_SMOKE_TARGET'; $f.Size=New-Object System.Drawing.Size(640,360); $f.StartPosition='CenterScreen'; $f.BackColor=[System.Drawing.Color]::White; $l=New-Object System.Windows.Forms.Label; $l.Text='OCR AUTOMATION SMOKE TARGET 123'; $l.Font=New-Object System.Drawing.Font('Arial',24); $l.AutoSize=$true; $l.Location=New-Object System.Drawing.Point(40,120); $f.Controls.Add($l); $f.TopMost=$true; $f.ShowDialog() | Out-Null"
+  )
+  Start-Sleep -Seconds 3
+  $ok = (Try-Btn "Refresh") -and $ok
+  Start-Sleep -Seconds 3
+  $ok = (Try-Btn "Capture Window") -and $ok
+  Start-Sleep -Seconds 5
+}
+
 $ok = (Try-Btn "Export TIFF") -and $ok
 Start-Sleep -Seconds 8
 

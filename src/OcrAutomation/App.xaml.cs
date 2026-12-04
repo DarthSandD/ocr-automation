@@ -54,6 +54,14 @@ public partial class App : Application
         // Show main window
         var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
         mainWindow.Show();
+
+        // Smoke-test hook: preload a deterministic bitmap so UI automation can
+        // exercise Export TIFF without window capture or file dialogs.
+        if (e.Args.Any(a => string.Equals(a, "--smoke-capture", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (mainWindow.DataContext is MainViewModel vm)
+                vm.LoadSmokeCapture();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

@@ -58,18 +58,22 @@ jobs:
       - name: Launch app
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath $env:EXE -PassThru
+          # --smoke-capture preloads a deterministic bitmap so Export TIFF can be
+          # exercised without window capture (hosted runners often have no
+          # non-elevated capturable windows). This still proves the real
+          # button->export->file path on Windows.
+          $p = Start-Process -FilePath $env:EXE -ArgumentList "--smoke-capture" -PassThru
           "PID=$($p.Id)" | Out-File -FilePath $env:GITHUB_ENV -Append
           Start-Sleep -Seconds 8
           if ($p.HasExited) { throw "OcrAutomation exited early with code $($p.ExitCode)" }
-          Write-Host "launched pid $($p.Id)"
+          Write-Host "launched pid $($p.Id) with --smoke-capture"
 
       - name: Run UIA smoke
         id: smoke
         shell: pwsh
         run: |
           $log = "smoke/smoke.log"
-          & powershell -ExecutionPolicy Bypass -File tools/uia_smoke_tiff.ps1 -DiagDir smoke *>&1 | Tee-Object -FilePath $log
+          & powershell -ExecutionPolicy Bypass -File tools/uia_smoke_tiff.ps1 -DiagDir smoke -SkipCapture *>&1 | Tee-Object -FilePath $log
           $rc = $LASTEXITCODE
           "SMOKE_RC=$rc" | Out-File -FilePath $env:GITHUB_ENV -Append
           if ($rc -ne 0) { Write-Warning "smoke exited $rc (will collect artifacts then fail)"; exit 0 }
