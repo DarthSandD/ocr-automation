@@ -104,20 +104,44 @@ public class VectorizeServiceTests
     [Fact]
     public void Svg_scales_coordinates_by_units_per_pixel()
     {
-        var path = TempPath("svg");
+        // Compare the same bitmap at units=1 and units=0.5 rather than hardcoding
+        // a pixel value. The contour's exact edge depends on OpenCV's pixel
+        // convention (a rect drawn at x=40 for width 40 ends at pixel 79, so the
+        // scaled right edge is 39.5, not 40), and asserting 40 made a correct
+        // output fail.
+        var pathA = TempPath("svg");
+        var pathB = TempPath("svg");
         try
         {
             using var bmp = MakeSquareBitmap();
-            new VectorizeService().Vectorize(
-                bmp, path, VectorFormat.Svg,
+            var service = new VectorizeService();
+            service.Vectorize(bmp, pathA, VectorFormat.Svg,
+                new VectorizeOptions { UnitsPerPixel = 1.0, MinContourArea = 12 });
+            service.Vectorize(bmp, pathB, VectorFormat.Svg,
                 new VectorizeOptions { UnitsPerPixel = 0.5, MinContourArea = 12 });
 
-            var svg = File.ReadAllText(path);
-            // 40 px * 0.5 = "20" and 80 px * 0.5 = "40" should appear as path coords.
-            svg.Should().MatchRegex(@"[ML]\s*20[\s]");
-            svg.Should().MatchRegex(@"[ML]\s*40[\s]");
+            static double[] Coords(string svg) =>
+                System.Text.RegularExpressions.Regex
+                    .Matches(svg, @"[ML]\s*(-?[\d.]+)\s+(-?[\d.]+)")
+                    .SelectMany(m => new[]
+                    {
+                        double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture),
+                        double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture),
+                    })
+                    .ToArray();
+
+            var full = Coords(File.ReadAllText(pathA));
+            var half = Coords(File.ReadAllText(pathB));
+
+            half.Should().NotBeEmpty();
+            half.Should().HaveCount(full.Length, "scaling must not drop or add points");
+            for (var i = 0; i < full.Length; i++)
+            {
+                half[i].Should().BeApproximately(full[i] / 2.0, 0.01,
+                    "every coordinate should halve when UnitsPerPixel is halved");
+            }
         }
-        finally { File.Delete(path); }
+        finally { File.Delete(pathA); File.Delete(pathB); }
     }
 
     [Fact]
