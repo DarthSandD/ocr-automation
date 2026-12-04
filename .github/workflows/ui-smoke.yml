@@ -69,7 +69,7 @@ jobs:
         shell: pwsh
         run: |
           $log = "smoke/smoke.log"
-          & powershell -ExecutionPolicy Bypass -File tools/uia_smoke_tiff.ps1 *>&1 | Tee-Object -FilePath $log
+          & powershell -ExecutionPolicy Bypass -File tools/uia_smoke_tiff.ps1 -DiagDir smoke *>&1 | Tee-Object -FilePath $log
           $rc = $LASTEXITCODE
           "SMOKE_RC=$rc" | Out-File -FilePath $env:GITHUB_ENV -Append
           if ($rc -ne 0) { Write-Warning "smoke exited $rc (will collect artifacts then fail)"; exit 0 }
@@ -116,7 +116,12 @@ jobs:
         with:
           name: ui-smoke-${{ inputs.tag || 'v2.3.0' }}
           path: |
-            smoke/**
+            smoke/*.log
+            smoke/*.png
+            smoke/*.txt
+            smoke/inspect.log
+            smoke/tiffs/**
+            smoke/desktop.png
           retention-days: 14
 
       - name: Fail if smoke failed
