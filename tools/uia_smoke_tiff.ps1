@@ -128,6 +128,11 @@ Start-Sleep -Seconds 8
 $null = Try-Btn "Export DXF"
 Start-Sleep -Seconds 5
 
+# Close More again, so the final screenshot shows the default view: just
+# the 3-step bar, no secondary panel. Non-fatal if the click misses.
+$null = Try-Btn "More"
+Start-Sleep -Seconds 1
+
 Dump-Ui
 Get-ChildItem $outDir -ErrorAction SilentlyContinue |
   Format-Table Name, Length, LastWriteTime -AutoSize |
