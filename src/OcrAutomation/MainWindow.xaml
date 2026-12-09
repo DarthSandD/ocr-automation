@@ -8,6 +8,16 @@
         Title="OCR Automation" Height="880" Width="1440"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}">
+    <!-- One orchestrated motion moment: the window fades in on load. -->
+    <Window.Triggers>
+        <EventTrigger RoutedEvent="Window.Loaded">
+            <BeginStoryboard>
+                <Storyboard>
+                    <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0.0" To="1.0" Duration="0:0:0.3"/>
+                </Storyboard>
+            </BeginStoryboard>
+        </EventTrigger>
+    </Window.Triggers>
     <Grid Margin="20,16,20,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -17,22 +27,36 @@
             <RowDefinition Height="190"/>
         </Grid.RowDefinitions>
 
-        <!-- Header -->
+        <!-- Header: scan mark, title and subtitle on the left; a live
+             status dot (green ready, amber working) and status pill on
+             the right. Confidence moved into the Text pane, next to the
+             text it describes. -->
         <Grid Grid.Row="0" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="OCR Automation" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <Border Background="{StaticResource Surface2Brush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
-                    <TextBlock Text="v2.5.0" FontSize="11" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                <Border Width="36" Height="36" CornerRadius="10" Background="{StaticResource AccentBrush}" Margin="0,0,12,0">
+                    <Path Data="M7,11 L7,7 L11,7 M21,7 L25,7 L25,11 M25,21 L25,25 L21,25 M11,25 L7,25 L7,21"
+                          Stroke="{StaticResource WhiteBrush}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Width="32" Height="32" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="OCR Automation" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Border Background="{StaticResource Surface2Brush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                            <TextBlock Text="v2.6.0" FontSize="11" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="Capture, read, export to CAD" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
+                </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Confidence, StringFormat='{}{0:P0}'}" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0"
-                           Foreground="{Binding Confidence, Converter={StaticResource ConfidenceToColorConverter}}"
-                           Visibility="{Binding HasConfidence, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                <Ellipse Width="8" Height="8" Fill="{StaticResource OkBrush}" VerticalAlignment="Center" Margin="0,0,8,0"
+                         Visibility="{Binding IsBusy, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                <Ellipse Width="8" Height="8" Fill="{StaticResource AmberBrush}" VerticalAlignment="Center" Margin="0,0,8,0"
+                         Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"/>
                 <Border Background="{StaticResource Surface2Brush}" CornerRadius="10" Padding="10,4">
                     <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{StaticResource MutedBrush}" FontStyle="Italic"/>
                 </Border>
@@ -53,9 +77,25 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
+                <!-- A step circle turns green with a check once its step is
+                     done, so the rail shows progress at a glance. -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,24,0" VerticalAlignment="Center">
-                    <Border Style="{StaticResource StepNumber}">
-                        <TextBlock Text="1" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Border Width="22" Height="22" Margin="0,0,8,0">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource StepNumber}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasCapturedImage}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource OkBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <TextBlock Text="1" Foreground="{StaticResource WhiteBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasCapturedImage, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                            <TextBlock Text="✓" Foreground="{StaticResource WhiteBrush}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasCapturedImage, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                        </Grid>
                     </Border>
                     <StackPanel>
                         <TextBlock Text="Capture" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
@@ -64,28 +104,62 @@
                     </StackPanel>
                 </StackPanel>
 
-                <TextBlock Grid.Column="1" Text="›" FontSize="20" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,24,0"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0">
+                    <Border Width="20" Height="2" Background="{StaticResource BorderBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="›" FontSize="20" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,24,0" VerticalAlignment="Center">
-                    <Border Style="{StaticResource StepNumber}">
-                        <TextBlock Text="2" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Border Width="22" Height="22" Margin="0,0,8,0">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource StepNumber}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasOcrText}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource OkBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <TextBlock Text="2" Foreground="{StaticResource WhiteBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasOcrText, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                            <TextBlock Text="✓" Foreground="{StaticResource WhiteBrush}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasOcrText, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                        </Grid>
                     </Border>
                     <StackPanel>
                         <TextBlock Text="Read" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
-                        <Button Content="Run OCR" Command="{Binding RunOcrCommand}" Style="{StaticResource BtnPrimary}"
+                        <Button Content="Run OCR" Command="{Binding RunOcrCommand}" Style="{StaticResource BtnPrimary}" IsEnabled="{Binding HasCapturedImage}"
                                 ToolTip="Read the text in the current capture and copy it to the clipboard."/>
                     </StackPanel>
                 </StackPanel>
 
-                <TextBlock Grid.Column="3" Text="›" FontSize="20" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,24,0"/>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0">
+                    <Border Width="20" Height="2" Background="{StaticResource BorderBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="›" FontSize="20" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                </StackPanel>
 
                 <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="0,0,24,0" VerticalAlignment="Center">
-                    <Border Style="{StaticResource StepNumber}">
-                        <TextBlock Text="3" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Border Width="22" Height="22" Margin="0,0,8,0">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource StepNumber}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasExported}" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource OkBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <TextBlock Text="3" Foreground="{StaticResource WhiteBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasExported, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                            <TextBlock Text="✓" Foreground="{StaticResource WhiteBrush}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasExported, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                        </Grid>
                     </Border>
                     <StackPanel>
                         <TextBlock Text="Export to CAD" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
-                        <Button Content="Export TIFF" Command="{Binding ExportTiffCommand}" Style="{StaticResource BtnAccent}"
+                        <Button Content="Export TIFF" Command="{Binding ExportTiffCommand}" Style="{StaticResource BtnAccent}" IsEnabled="{Binding HasCapturedImage}"
                                 ToolTip="Write the current capture/image/PDF page as a TIFF AutoCAD can attach with IMAGEATTACH."/>
                     </StackPanel>
                 </StackPanel>
@@ -96,9 +170,26 @@
             </Grid>
         </Border>
 
-        <!-- More: every secondary tool and setting, hidden until asked for -->
-        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,0,0,10"
-                Visibility="{Binding IsMoreExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
+        <!-- More: every secondary tool and setting, hidden until asked for.
+             It fades in when opened, so the panel does not just pop. -->
+        <Border Grid.Row="2" Margin="0,0,0,10">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsMoreExpanded}" Value="True">
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.15"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                     <Button Content="Paste Image" Command="{Binding ExtractFromClipboardCommand}" Style="{StaticResource BtnGhost}"
@@ -193,17 +284,34 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="Capture" Style="{StaticResource CardTitle}"/>
-                    <Border Grid.Row="1" Background="#FFFFFF" CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                    <!-- Grey well with the capture on a white sheet, so the
+                         image reads as a document, not a hole in the page. -->
+                    <Border Grid.Row="1" Background="{StaticResource Surface2Brush}" CornerRadius="10" Padding="12">
                         <Grid>
-                            <Image Source="{Binding CapturedImage}" Stretch="Uniform" Margin="8"
-                                   Visibility="{Binding HasCapturedImage, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                            <Border Background="{StaticResource WhiteBrush}" CornerRadius="6" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                    Visibility="{Binding HasCapturedImage, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="10" ShadowDepth="1" Direction="270" Opacity="0.12" Color="Black"/>
+                                </Border.Effect>
+                                <Image Source="{Binding CapturedImage}" Stretch="Uniform" Margin="8"/>
+                            </Border>
                             <TextBlock Text="No capture yet. Press Snip &amp; Extract Text to capture a region."
                                        Style="{StaticResource EmptyHint}"
                                        Visibility="{Binding HasCapturedImage, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
                         </Grid>
                     </Border>
+                    <TextBlock Grid.Row="2" Margin="0,8,0,0" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                               Visibility="{Binding HasCapturedImage, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock.Text>
+                            <MultiBinding StringFormat="{}{0} × {1} px">
+                                <Binding Path="CapturedImage.PixelWidth"/>
+                                <Binding Path="CapturedImage.PixelHeight"/>
+                            </MultiBinding>
+                        </TextBlock.Text>
+                    </TextBlock>
                 </Grid>
             </Border>
 
@@ -212,10 +320,15 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
                         <TextBlock Text="Text" Style="{StaticResource CardTitle}" DockPanel.Dock="Left" Margin="0,0,0,0"/>
                         <Button Content="Copy" Command="{Binding CopyToClipboardCommand}" Style="{StaticResource BtnGhost}" DockPanel.Dock="Right" Padding="8,2" FontSize="12" Margin="0,0,0,0"/>
+                        <Border DockPanel.Dock="Right" Background="{StaticResource Surface2Brush}" CornerRadius="10" Padding="8,2" Margin="0,0,8,0"
+                                Visibility="{Binding HasConfidence, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <TextBlock Text="{Binding Confidence, StringFormat='{}{0:P0} confidence'}" FontSize="11" Foreground="{StaticResource OkBrush}" FontWeight="SemiBold"/>
+                        </Border>
                     </DockPanel>
                     <Grid Grid.Row="1">
                         <TextBox Text="{Binding OcrText, Mode=OneWay}" IsReadOnly="True"
@@ -224,6 +337,9 @@
                                    Style="{StaticResource EmptyHint}"
                                    Visibility="{Binding HasOcrText, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
                     </Grid>
+                    <TextBlock Grid.Row="2" Margin="0,8,0,0" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                               Text="{Binding OcrWordCount, StringFormat='{}{0} words'}"
+                               Visibility="{Binding HasOcrText, Converter={StaticResource BoolToVisibilityConverter}}"/>
                 </Grid>
             </Border>
 
@@ -258,7 +374,10 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="Log" Style="{StaticResource CardTitle}"/>
+                <DockPanel Grid.Row="0" LastChildFill="False">
+                    <TextBlock Text="Log" Style="{StaticResource CardTitle}" DockPanel.Dock="Left" Margin="0,0,0,0"/>
+                    <TextBlock Text="{Binding LogEntries.Count, StringFormat='{}{0} entries'}" FontSize="11" Foreground="{StaticResource MutedBrush}" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                </DockPanel>
                 <ListBox Grid.Row="1" ItemsSource="{Binding LogEntries}" Style="{StaticResource DarkList}" BorderThickness="0" Background="Transparent"
                          ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
             </Grid>

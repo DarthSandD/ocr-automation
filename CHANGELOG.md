@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.6.0 (2026-12-09)
+
+Richer, smoother UI on the same light Apple base, from Darren's review of the v2.5.0 screenshot ("just lacks elements, make it more rich in visual and smooth").
+
+- **Step rail with done states**: the 3-step bar now lifts off the canvas with a soft shadow, steps are joined by a track line and chevron, and each circle turns green with a check once its step is done (captured, read, exported). Run OCR and Export TIFF stay disabled until a capture exists, so the rail reads as a real sequence.
+- **Header with a scan mark**: blue rounded square with a scan-frame glyph, title plus the subtitle "Capture, read, export to CAD", and a live status dot next to the status pill (green ready, amber working).
+- **Live captions, all real data**: Capture shows its pixel size, Text shows a confidence chip ("91% confidence") and a word-count footer, Log shows its entry count. Confidence moved out of the header into the Text pane, next to the text it describes.
+- **Capture as a sheet**: the image sits on a white sheet with a soft shadow inside a grey well, so it reads as a document instead of a hole in the page.
+- **Smooth**: the window fades in on load, and the More panel fades in when opened.
+
 ## v2.5.0 (2026-12-09)
 
 Apple-style UI refresh, and the three fixes from Darren's review of the v2.4.0 screenshot.

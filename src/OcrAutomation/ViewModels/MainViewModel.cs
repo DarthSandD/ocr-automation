@@ -32,11 +32,25 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool HasCapturedImage => CapturedImage != null;
 
+    /// <summary>True once the current capture has been exported (TIFF or
+    /// vector). Drives the step-3 done state in the rail. A new capture
+    /// resets it, so the rail never claims an export for the wrong image.</summary>
+    [ObservableProperty]
+    private bool _hasExported;
+
+    partial void OnCapturedImageChanged(BitmapSource? value) => HasExported = false;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasOcrText))]
+    [NotifyPropertyChangedFor(nameof(OcrWordCount))]
     private string _ocrText = string.Empty;
 
     public bool HasOcrText => !string.IsNullOrWhiteSpace(OcrText);
+
+    /// <summary>Word count of the recognised text, for the Text pane footer.</summary>
+    public int OcrWordCount => string.IsNullOrWhiteSpace(OcrText)
+        ? 0
+        : OcrText.Split(new[] { ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConfidence))]
@@ -821,6 +835,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             }
 
             StatusMessage = "TIFF exported";
+            HasExported = true;
         }
         catch (Exception ex)
         {
@@ -875,6 +890,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             if (format == VectorFormat.Dxf)
                 AddLog("DXF: attach/import in AutoCAD with INSERT or use as a tracing base. Text is traced as outlines, not editable text.");
             StatusMessage = $"{label} exported";
+            HasExported = true;
         }
         catch (Exception ex)
         {

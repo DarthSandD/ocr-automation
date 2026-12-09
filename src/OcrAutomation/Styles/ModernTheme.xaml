@@ -1,7 +1,10 @@
-<!-- Apple-style light theme — v2.5. Clean, spacious, system blue.
+<!-- Apple-style light theme — v2.6. Clean, spacious, system blue.
      Light grey canvas (#F5F5F7), white cards, dark text, blue accent,
      large rounded corners, Segoe UI Variable (the Windows face closest
-     to San Francisco). Replaces the old navy/amber dark theme. -->
+     to San Francisco). v2.6 enriches it: a scan-mark header, a step rail
+     with done states, live captions (capture size, confidence, word
+     count, log count), and a fade-in on load. Replaces the old
+     navy/amber dark theme. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
@@ -15,6 +18,8 @@
   <Color x:Key="AccentColor">#0071E3</Color>
   <Color x:Key="AccentDarkColor">#005EB8</Color>
   <Color x:Key="OkColor">#34C759</Color>
+  <Color x:Key="AmberColor">#FF9500</Color>
+  <Color x:Key="WhiteColor">#FFFFFF</Color>
 
   <SolidColorBrush x:Key="BgBrush" Color="{StaticResource BgColor}"/>
   <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}"/>
@@ -24,6 +29,8 @@
   <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource MutedColor}"/>
   <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}"/>
   <SolidColorBrush x:Key="OkBrush" Color="{StaticResource OkColor}"/>
+  <SolidColorBrush x:Key="AmberBrush" Color="{StaticResource AmberColor}"/>
+  <SolidColorBrush x:Key="WhiteBrush" Color="{StaticResource WhiteColor}"/>
 
   <!-- Base text -->
   <Style TargetType="TextBlock">
@@ -123,13 +130,20 @@
     <Setter Property="Padding" Value="20,8"/>
   </Style>
 
-  <!-- The 3-step bar. A white card, like every other card on the page. -->
+  <!-- The 3-step bar. A white card, like every other card on the page,
+       but with a soft shadow so the rail lifts off the canvas and reads
+       as the primary control, not just another pane. -->
   <Style x:Key="ExportBar" TargetType="Border">
     <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
     <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="14"/>
     <Setter Property="Padding" Value="16,12"/>
+    <Setter Property="Effect">
+      <Setter.Value>
+        <DropShadowEffect BlurRadius="16" ShadowDepth="2" Direction="270" Opacity="0.12" Color="Black"/>
+      </Setter.Value>
+    </Setter>
   </Style>
 
   <!-- Checkbox, themed. -->
