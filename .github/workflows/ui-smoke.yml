@@ -93,17 +93,56 @@ jobs:
           $line = Select-String -Path $log -Pattern '^NEW_TIFF:(.+)$' | Select-Object -First 1
           if ($line) { "TIFF=$($line.Matches.Groups[1].Value)" | Out-File -FilePath $env:GITHUB_ENV -Append }
 
-      - name: Screenshot desktop (debug)
+      - name: Screenshot app window
         if: always()
         shell: pwsh
         run: |
+          # Capture just the OcrAutomation window with PrintWindow, so the shot
+          # shows the app only: no terminal overlapping it, no cut-off edges
+          # when the window sits partly off-screen. PrintWindow renders the
+          # window's own content even when another window covers it, unlike
+          # CopyFromScreen on the whole desktop. Falls back to a full-desktop
+          # capture if the window handle is not available.
           Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("smoke/desktop.png")
-          $g.Dispose(); $bmp.Dispose()
+          $src = @(
+            'using System;',
+            'using System.Runtime.InteropServices;',
+            'public static class WinCap {',
+            '  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdcBlt, uint nFlags);',
+            '  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rc);',
+            '  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }',
+            '}'
+          ) -join "`n"
+          Add-Type -TypeDefinition $src
+          $hwnd = $null
+          for ($i = 0; $i -lt 15 -and -not $hwnd; $i++) {
+            $proc = Get-Process -Id $env:PID -ErrorAction SilentlyContinue
+            if ($proc) { $proc.Refresh(); if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { $hwnd = $proc.MainWindowHandle } }
+            if (-not $hwnd) { Start-Sleep -Seconds 1 }
+          }
+          if ($hwnd) {
+            $rc = New-Object WinCap+RECT
+            [WinCap]::GetWindowRect($hwnd, [ref]$rc) | Out-Null
+            $w = $rc.Right - $rc.Left; $h = $rc.Bottom - $rc.Top
+            Write-Host "app window ${w}x${h} at $($rc.Left),$($rc.Top)"
+            $bmp = New-Object System.Drawing.Bitmap $w, $h
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $hdc = $g.GetHdc()
+            $ok = [WinCap]::PrintWindow($hwnd, $hdc, 0)
+            $g.ReleaseHdc($hdc)
+            if ($ok) { $bmp.Save("smoke/app-window.png"); Write-Host "saved smoke/app-window.png" }
+            else { Write-Warning "PrintWindow failed, falling back to desktop capture" }
+            $g.Dispose(); $bmp.Dispose()
+          }
+          if (-not (Test-Path smoke/app-window.png)) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("smoke/desktop.png")
+            $g.Dispose(); $bmp.Dispose()
+            Write-Host "saved fallback smoke/desktop.png"
+          }
 
       - name: Inspect TIFF tags
         if: always()
@@ -145,5 +184,5 @@ jobs:
         shell: pwsh
         run: |
           if ($env:SMOKE_RC -and $env:SMOKE_RC -ne '0') {
-            throw "UIA smoke failed with exit code $env:SMOKE_RC — see smoke/smoke.log and desktop.png artifacts"
+            throw "UIA smoke failed with exit code $env:SMOKE_RC — see smoke/smoke.log and app-window.png artifacts"
           }
