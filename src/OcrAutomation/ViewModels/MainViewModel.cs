@@ -27,10 +27,16 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private const double LowConfidenceThreshold = 0.6;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCapturedImage))]
     private BitmapSource? _capturedImage;
 
+    public bool HasCapturedImage => CapturedImage != null;
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOcrText))]
     private string _ocrText = string.Empty;
+
+    public bool HasOcrText => !string.IsNullOrWhiteSpace(OcrText);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConfidence))]
@@ -79,6 +85,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private ObservableCollection<MappingRule> _mappingRules = new();
+
+    /// <summary>True when at least one mapping rule is loaded. The Rules pane
+    /// hides itself when this is false, so an empty grid never reads as a
+    /// broken feature. (Published builds used to load 0 rules because
+    /// sample_mappings.json was never copied to the output folder; the
+    /// csproj now bundles it, and this flag is the fallback.)</summary>
+    public bool HasMappingRules => MappingRules.Count > 0;
 
     [ObservableProperty]
     private bool _isBusy;
@@ -192,6 +205,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _mappingService = mappingService;
         _ocrEngines = ocrEngines.ToList();
         _vectorizeService = vectorizeService ?? new VectorizeService();
+        MappingRules.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMappingRules));
 
         _ = LoadMappingsAsync();
     }

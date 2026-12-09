@@ -8,6 +8,7 @@
                 <ResourceDictionary Source="Styles/ModernTheme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+            <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter"/>
             <local:ConfidenceToColorConverter x:Key="ConfidenceToColorConverter"/>
         </ResourceDictionary>
     </Application.Resources>

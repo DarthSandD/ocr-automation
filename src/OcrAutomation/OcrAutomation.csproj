@@ -6,9 +6,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <Version>2.4.0</Version>
-    <AssemblyVersion>2.4.0.0</AssemblyVersion>
-    <FileVersion>2.4.0.0</FileVersion>
+    <Version>2.5.0</Version>
+    <AssemblyVersion>2.5.0.0</AssemblyVersion>
+    <FileVersion>2.5.0.0</FileVersion>
     <Product>OCR Automation Tool</Product>
     <Company>Darren LLC</Company>
     <Description>Capture any window or screen region, extract text with OCR, arrange into rows, save raster images, and run mapped automation.</Description>
@@ -42,6 +42,13 @@
     <EmbeddedResource Include="..\..\assets\tessdata\eng.traineddata">
       <Link>Resources\eng.traineddata</Link>
     </EmbeddedResource>
+    <!-- The default mapping rules. Without this, the published app loads
+         0 rules and the Rules pane sits empty: the file lives at the repo
+         root and was never copied to the output folder before v2.5.0. -->
+    <Content Include="..\..\sample_mappings.json">
+      <Link>sample_mappings.json</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
 </Project>

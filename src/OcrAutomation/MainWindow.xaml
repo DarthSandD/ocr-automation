@@ -5,29 +5,28 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:OcrAutomation"
         mc:Ignorable="d"
-        Title="OCR Automation" Height="800" Width="1400"
+        Title="OCR Automation" Height="880" Width="1440"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}">
-    <Grid Margin="16,12,16,12">
+    <Grid Margin="20,16,20,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="150"/>
+            <RowDefinition Height="190"/>
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Grid Grid.Row="0" Margin="0,0,0,10">
+        <Grid Grid.Row="0" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="⚙" FontSize="22" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBlock Text="OCR AUTOMATION" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <TextBlock Text="OCR Automation" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
                 <Border Background="{StaticResource Surface2Brush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
-                    <TextBlock Text="v2.4.0" FontSize="11" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                    <TextBlock Text="v2.5.0" FontSize="11" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
                 </Border>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -54,26 +53,41 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Margin="0,0,24,0">
-                    <TextBlock Text="1  CAPTURE" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
-                    <Button Content="Snip &amp; Extract Text" Command="{Binding SnipAndExtractCommand}" Style="{StaticResource BtnPrimary}"
-                            ToolTip="Select a screen region like Snipping Tool. OCR runs immediately and the text is copied to the clipboard."/>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,24,0" VerticalAlignment="Center">
+                    <Border Style="{StaticResource StepNumber}">
+                        <TextBlock Text="1" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="Capture" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
+                        <Button Content="Snip &amp; Extract Text" Command="{Binding SnipAndExtractCommand}" Style="{StaticResource BtnPrimary}"
+                                ToolTip="Select a screen region like Snipping Tool. OCR runs immediately and the text is copied to the clipboard."/>
+                    </StackPanel>
                 </StackPanel>
 
                 <TextBlock Grid.Column="1" Text="›" FontSize="20" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,24,0"/>
 
-                <StackPanel Grid.Column="2" Margin="0,0,24,0">
-                    <TextBlock Text="2  READ" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
-                    <Button Content="Run OCR" Command="{Binding RunOcrCommand}" Style="{StaticResource BtnPrimary}"
-                            ToolTip="Read the text in the current capture and copy it to the clipboard."/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,24,0" VerticalAlignment="Center">
+                    <Border Style="{StaticResource StepNumber}">
+                        <TextBlock Text="2" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="Read" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
+                        <Button Content="Run OCR" Command="{Binding RunOcrCommand}" Style="{StaticResource BtnPrimary}"
+                                ToolTip="Read the text in the current capture and copy it to the clipboard."/>
+                    </StackPanel>
                 </StackPanel>
 
                 <TextBlock Grid.Column="3" Text="›" FontSize="20" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,24,0"/>
 
-                <StackPanel Grid.Column="4" Margin="0,0,24,0">
-                    <TextBlock Text="3  EXPORT TO CAD" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
-                    <Button Content="Export TIFF" Command="{Binding ExportTiffCommand}" Style="{StaticResource BtnAccent}"
-                            ToolTip="Write the current capture/image/PDF page as a TIFF AutoCAD can attach with IMAGEATTACH."/>
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="0,0,24,0" VerticalAlignment="Center">
+                    <Border Style="{StaticResource StepNumber}">
+                        <TextBlock Text="3" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="Export to CAD" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
+                        <Button Content="Export TIFF" Command="{Binding ExportTiffCommand}" Style="{StaticResource BtnAccent}"
+                                ToolTip="Write the current capture/image/PDF page as a TIFF AutoCAD can attach with IMAGEATTACH."/>
+                    </StackPanel>
                 </StackPanel>
 
                 <Button Grid.Column="5" Content="More" Command="{Binding ToggleMoreCommand}" Style="{StaticResource BtnGhost}"
@@ -138,7 +152,7 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="CAD RASTER" Style="{StaticResource CardTitle}"
+                    <TextBlock Grid.Column="0" Text="CAD raster" Style="{StaticResource CardTitle}"
                                Margin="0,0,14,0" VerticalAlignment="Center"/>
                     <ComboBox Grid.Column="1" Width="230" Style="{StaticResource DarkCombo}"
                               ItemsSource="{Binding TiffModeOptions}"
@@ -163,12 +177,15 @@
             </StackPanel>
         </Border>
 
-        <!-- Main cards -->
-        <Grid Grid.Row="3" Margin="0,0,0,10">
+        <!-- Main cards: capture is the widest pane so the preview fills it.
+             Rules is Auto width and hides itself when no rules are loaded,
+             so Capture and Text expand into its space instead of leaving
+             an empty third column. -->
+        <Grid Grid.Row="3" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.6*"/>
                 <ColumnDefinition Width="1*"/>
-                <ColumnDefinition Width="1*"/>
-                <ColumnDefinition Width="1*"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,6,0">
@@ -177,9 +194,15 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="CAPTURE" Style="{StaticResource CardTitle}"/>
-                    <Border Grid.Row="1" Background="#0B1220" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-                        <Image Source="{Binding CapturedImage}" Stretch="Uniform" Margin="4"/>
+                    <TextBlock Grid.Row="0" Text="Capture" Style="{StaticResource CardTitle}"/>
+                    <Border Grid.Row="1" Background="#FFFFFF" CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                        <Grid>
+                            <Image Source="{Binding CapturedImage}" Stretch="Uniform" Margin="8"
+                                   Visibility="{Binding HasCapturedImage, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                            <TextBlock Text="No capture yet. Press Snip &amp; Extract Text to capture a region."
+                                       Style="{StaticResource EmptyHint}"
+                                       Visibility="{Binding HasCapturedImage, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                        </Grid>
                     </Border>
                 </Grid>
             </Border>
@@ -191,22 +214,28 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
-                        <TextBlock Text="TEXT — EXTRACTED, READY TO PASTE" Style="{StaticResource CardTitle}" DockPanel.Dock="Left" Margin="0,0,0,0"/>
-                        <Button Content="📋 Copy" Command="{Binding CopyToClipboardCommand}" Style="{StaticResource BtnGhost}" DockPanel.Dock="Right" Padding="8,2" FontSize="12" Margin="0,0,0,0"/>
+                        <TextBlock Text="Text" Style="{StaticResource CardTitle}" DockPanel.Dock="Left" Margin="0,0,0,0"/>
+                        <Button Content="Copy" Command="{Binding CopyToClipboardCommand}" Style="{StaticResource BtnGhost}" DockPanel.Dock="Right" Padding="8,2" FontSize="12" Margin="0,0,0,0"/>
                     </DockPanel>
-                    <TextBox Grid.Row="1" Text="{Binding OcrText, Mode=OneWay}" IsReadOnly="True"
-                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Style="{StaticResource DarkText}" BorderThickness="0" Background="Transparent"/>
+                    <Grid Grid.Row="1">
+                        <TextBox Text="{Binding OcrText, Mode=OneWay}" IsReadOnly="True"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Style="{StaticResource DarkText}" BorderThickness="0" Background="Transparent"/>
+                        <TextBlock Text="No text yet. Capture something first, then press Run OCR."
+                                   Style="{StaticResource EmptyHint}"
+                                   Visibility="{Binding HasOcrText, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                    </Grid>
                 </Grid>
             </Border>
 
-            <Border Grid.Column="2" Style="{StaticResource Card}" Margin="6,0,0,0">
+            <Border Grid.Column="2" Style="{StaticResource Card}" Margin="6,0,0,0" Width="330"
+                    Visibility="{Binding HasMappingRules, Converter={StaticResource BoolToVisibilityConverter}}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="RULES" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Grid.Row="0" Text="Rules" Style="{StaticResource CardTitle}"/>
                     <DataGrid Grid.Row="1" ItemsSource="{Binding MappingRules}" Style="{StaticResource DarkGrid}" Margin="0,0,0,8">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}" Width="45"/>
@@ -229,7 +258,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="LOG" Style="{StaticResource CardTitle}"/>
+                <TextBlock Grid.Row="0" Text="Log" Style="{StaticResource CardTitle}"/>
                 <ListBox Grid.Row="1" ItemsSource="{Binding LogEntries}" Style="{StaticResource DarkList}" BorderThickness="0" Background="Transparent"
                          ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
             </Grid>
