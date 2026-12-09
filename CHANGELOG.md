@@ -6,7 +6,7 @@ Apple-style UI refresh, and the three fixes from Darren's review of the v2.4.0 s
 
 - **Apple design**: light theme throughout, light grey canvas (#F5F5F7), white cards, system blue (#0071E3) accent, 14px card corners, Segoe UI Variable, sentence-case labels, numbered step circles in the 3-step bar. The old navy/amber dark theme is gone.
 - **Bigger capture preview**: the Capture pane is now 1.6x the Text pane, and its inner background is white instead of black, so the capture fills the pane instead of sitting small in a black box.
-- **Rules pane hides when empty**: it collapses and Capture/Text expand into its space. Root cause also fixed: `sample_mappings.json` is now bundled in the published build, so the app loads its 7 default rules instead of 0.
+- **Rules pane hides when empty**: it collapses and Capture/Text expand into its space. Root cause also fixed, in two parts: `sample_mappings.json` is now bundled in the published build (it never was), and the loader now deserialises case-insensitively. The file is camelCase (`rules`, `name`, `type`, `value`) while the model is PascalCase, and the default case-sensitive setting silently loaded 0 rules on every build. The sample file's `actionType`/`actionValue` fields are renamed to the `type`/`value` the code and README actually use. A new unit test loads the real sample file and asserts 7 rules.
 - **Taller log**: 190px instead of 150px, in a taller 880px window, so log lines are no longer cut off at the bottom.
 - **Empty states**: Capture and Text panes now say what to do next ("No capture yet...", "No text yet...") instead of showing blank boxes.
 

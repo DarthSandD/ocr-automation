@@ -21,7 +21,12 @@ public class MappingService : IMappingService
         }
 
         var json = await File.ReadAllTextAsync(filePath);
-        _rules = JsonSerializer.Deserialize<MappingRuleCollection>(json) ?? new MappingRuleCollection();
+        // Case-insensitive: the rules file on disk is camelCase ("rules",
+        // "name", "type", "value") while the model properties are PascalCase.
+        // With the default case-sensitive setting, "rules" never bound to
+        // Rules, so the app silently loaded 0 rules for every build.
+        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        _rules = JsonSerializer.Deserialize<MappingRuleCollection>(json, options) ?? new MappingRuleCollection();
     }
 
     public async Task SaveRulesAsync(string filePath)
