@@ -110,6 +110,7 @@ jobs:
             'public static class WinCap {',
             '  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdcBlt, uint nFlags);',
             '  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rc);',
+            '  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr hInsertAfter, int x, int y, int cx, int cy, uint uFlags);',
             '  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }',
             '}'
           ) -join "`n"
@@ -122,6 +123,15 @@ jobs:
           }
           if ($hwnd) {
             $rc = New-Object WinCap+RECT
+            [WinCap]::GetWindowRect($hwnd, [ref]$rc) | Out-Null
+            $w = $rc.Right - $rc.Left; $h = $rc.Bottom - $rc.Top
+            # The runner leaves the window partly off-screen (last run: -188,-40),
+            # and PrintWindow renders off-screen pixels blank. Move it to 0,0
+            # and shrink it to the screen before capturing.
+            $scr = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $nw = [Math]::Min($w, $scr.Width); $nh = [Math]::Min($h, $scr.Height)
+            [WinCap]::SetWindowPos($hwnd, [IntPtr]::Zero, 0, 0, $nw, $nh, 0x0040) | Out-Null
+            Start-Sleep -Seconds 1
             [WinCap]::GetWindowRect($hwnd, [ref]$rc) | Out-Null
             $w = $rc.Right - $rc.Left; $h = $rc.Bottom - $rc.Top
             Write-Host "app window ${w}x${h} at $($rc.Left),$($rc.Top)"
