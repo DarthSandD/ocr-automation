@@ -87,6 +87,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private bool _autoOcrOnCapture = true;
 
+    /// <summary>When true, the More panel is open, showing every secondary tool and setting.</summary>
+    [ObservableProperty]
+    private bool _isMoreExpanded;
+
+    [RelayCommand]
+    private void ToggleMore() => IsMoreExpanded = !IsMoreExpanded;
+
     [ObservableProperty]
     private string _statusMessage = "Ready — click Snip & Extract Text";
 

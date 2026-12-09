@@ -1,9 +1,12 @@
 name: UI smoke
 
 # Real-use smoke on a Windows desktop runner: download a released build, launch
-# the WPF app, drive Export TIFF through UIA, and verify the written file with
-# both GDI+ decode and the TIFF tag inspector. This proves the button->app->file
-# path on actual Windows — something unit tests and this Android dev box cannot.
+# the WPF app, run OCR through UIA and check the recognised text says
+# SMOKE TARGET 123, then drive Export TIFF and Export DXF through UIA and
+# verify the written file with both GDI+ decode and the TIFF tag inspector.
+# This proves the button->app->file path on actual Windows — something unit
+# tests and this Android dev box cannot. The OCR check is the point: a
+# screenshot alone only proves a picture was loaded, not that it was read.
 #
 # It does NOT prove AutoCAD/MicroStation rendering. Attach the artifact TIFF in
 # a CAD seat for that final check.
