@@ -5,7 +5,11 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Styles/ModernTheme.xaml"/>
+                <!-- Light palette by default; ThemeManager swaps this entry
+                     for DarkTheme.xaml when dark mode is on. Styles live in
+                     ThemeStyles.xaml and use DynamicResource throughout. -->
+                <ResourceDictionary Source="Styles/LightTheme.xaml"/>
+                <ResourceDictionary Source="Styles/ThemeStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <local:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
             <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter"/>

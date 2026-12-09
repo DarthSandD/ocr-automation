@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.7.0 (2026-12-09)
+
+Dark mode toggle, from Darren's review of the v2.6.0 screenshot ("too plain white, add also the dark mode toggle").
+
+- **Dark mode toggle in the header**: a Dark/Light button next to the status pill switches the whole window between the light Apple theme and a dark theme (dark canvas #1C1C1E, dark cards #2C2C2E, blue accent #0A84FF), with no restart. The capture sheet stays white in both modes, so the document still reads as a document.
+- **Choice remembered**: the theme is saved to %LocalAppData%\OcrAutomation\settings.json and reapplied on launch. `--dark` / `--light` flags override it for one launch without rewriting the saved choice.
+- **How it works**: the theme is split into two palette dictionaries (LightTheme.xaml, DarkTheme.xaml, same keys) plus one shared styles file (ThemeStyles.xaml); every brush reference is a DynamicResource, so swapping the merged palette dictionary repaints the live window.
+- **Smoke proves the toggle live**: the UIA smoke script clicks the toggle in the running app, so the final screenshot shows the dark theme with OCR and exports still green.
+
 ## v2.6.0 (2026-12-09)
 
 Richer, smoother UI on the same light Apple base, from Darren's review of the v2.5.0 screenshot ("just lacks elements, make it more rich in visual and smooth").

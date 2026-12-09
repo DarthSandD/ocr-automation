@@ -114,6 +114,23 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private bool _autoOcrOnCapture = true;
 
+    /// <summary>True when the dark theme is active. The header toggle flips it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ThemeToggleLabel))]
+    private bool _isDarkMode;
+
+    /// <summary>Label on the header theme button: what the next tap switches to.</summary>
+    public string ThemeToggleLabel => IsDarkMode ? "☀ Light" : "☾ Dark";
+
+    [RelayCommand]
+    private void ToggleTheme()
+    {
+        IsDarkMode = !IsDarkMode;
+        ThemeManager.Apply(IsDarkMode);
+        AddLog(IsDarkMode ? "Switched to dark mode." : "Switched to light mode.");
+        StatusMessage = IsDarkMode ? "Dark mode" : "Light mode";
+    }
+
     /// <summary>When true, the More panel is open, showing every secondary tool and setting.</summary>
     [ObservableProperty]
     private bool _isMoreExpanded;
@@ -219,6 +236,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _mappingService = mappingService;
         _ocrEngines = ocrEngines.ToList();
         _vectorizeService = vectorizeService ?? new VectorizeService();
+        _isDarkMode = ThemeManager.IsDarkMode;
         MappingRules.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMappingRules));
 
         _ = LoadMappingsAsync();

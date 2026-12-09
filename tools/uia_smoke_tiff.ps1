@@ -133,6 +133,14 @@ Start-Sleep -Seconds 5
 $null = Try-Btn "More"
 Start-Sleep -Seconds 1
 
+# v2.7: prove the dark-mode toggle works in the live app, then leave the
+# window dark so the final screenshot shows the dark theme. Non-fatal if
+# the click misses: the screenshot still shows light mode, but the log
+# flags DARK_TOGGLE_MISSING so a reviewer can tell the toggle was never
+# exercised. The button's UIA name is "Dark mode" (AutomationProperties).
+if (-not (Try-Btn "Dark mode")) { Say "DARK_TOGGLE_MISSING" }
+Start-Sleep -Seconds 1
+
 Dump-Ui
 Get-ChildItem $outDir -ErrorAction SilentlyContinue |
   Format-Table Name, Length, LastWriteTime -AutoSize |
