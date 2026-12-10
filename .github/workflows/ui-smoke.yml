@@ -343,6 +343,11 @@ jobs:
           if ($files.Count -eq 0) { Write-Warning "no tiff copied"; exit 0 }
           & python tools/inspect_tiff.py @files *>&1 | Tee-Object -FilePath pdf-test/inspect.log
           if ($LASTEXITCODE -ne 0) { throw "inspect_tiff reported FAIL" }
+          # The DXF is written to the same output folder; copy the newest one
+          # into the artifact dir too, otherwise it is lost with the runner.
+          $dxf = Get-ChildItem $outDir -Filter *.dxf -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if ($dxf) { Copy-Item $dxf.FullName pdf-test/; Write-Host "DXF copied: $($dxf.Name) ($($dxf.Length) bytes)" }
+          else { Write-Warning "no dxf found to collect" }
 
       - name: Stop app
         if: always()
@@ -360,6 +365,7 @@ jobs:
             pdf-test/*.log
             pdf-test/*.png
             pdf-test/*.txt
+            pdf-test/*.dxf
             pdf-test/inspect.log
             pdf-test/tiffs/**
             pdf-test/desktop.png
