@@ -151,51 +151,62 @@ for ($i = 0; $i -lt 15 -and -not $dlg; $i++) {
 }
 if (-not $dlg) { Say "NO_DIALOG:Import file to raster not found"; Dump-Ui; exit 6 }
 Say "DIALOG_OK"
-# The file name box is an Edit inside the "File name:" ComboBox. It is
-# unnamed and empty, so it never shows up in a UI dump by name: find the
-# ComboBox, then its Edit child.
+# The file name box is an Edit inside the "File name:" ComboBox. On this
+# runner it is unnamed and empty, so it never shows up in a UI dump by name
+# and no name search finds it. Identify it structurally instead: it is the
+# Edit under the dialog whose Name is empty (the list columns are named
+# Name / Date modified / Type / Size, and the search box is named
+# "Search Box", so the only unnamed Edit is the file name box).
 $edit = $null
-$combos = $dlg.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+$edits = $dlg.FindAll([System.Windows.Automation.TreeScope]::Descendants,
   (New-Object System.Windows.Automation.PropertyCondition(
     [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-    [System.Windows.Automation.ControlType]::ComboBox)))
-foreach ($cb in $combos) {
+    [System.Windows.Automation.ControlType]::Edit)))
+foreach ($e in $edits) {
   try {
-    if ($cb.Current.Name -match "File name") {
-      $edit = $cb.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
-        (New-Object System.Windows.Automation.PropertyCondition(
-          [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-          [System.Windows.Automation.ControlType]::Edit)))
-      if ($edit) { break }
-    }
+    if ([string]::IsNullOrWhiteSpace($e.Current.Name)) { $edit = $e; break }
   } catch {}
 }
-if (-not $edit) {
-  $edits = $dlg.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-    (New-Object System.Windows.Automation.PropertyCondition(
-      [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-      [System.Windows.Automation.ControlType]::Edit)))
-  foreach ($e in $edits) {
-    try { if ($e.Current.Name -match "File name") { $edit = $e; break } } catch {}
+if ($edit) {
+  try {
+    $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($fullPdf)
+    $back = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+    if ($back -eq $fullPdf) { Say "PATH_TYPED" } else { Say ("PATH_VERIFY_MISMATCH:{0}" -f $back); $edit = $null }
+  } catch {
+    Say ("PATH_TYPE_FAIL:{0}" -f $_.Exception.Message)
+    $edit = $null
   }
 }
-if (-not $edit) { Say "NO_FILE_EDIT"; Dump-Ui; exit 6 }
-try {
-  $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($fullPdf)
-  Say "PATH_TYPED"
-} catch {
-  Say ("PATH_TYPE_FAIL:{0}" -f $_.Exception.Message)
-  Dump-Ui; exit 6
+if (-not $edit) {
+  # Keyboard fallback: Alt+N focuses the file name box in the common file
+  # dialog on every Windows version, then type the path and press Enter.
+  Say "FALLBACK_KEYS"
+  Add-Type -AssemblyName System.Windows.Forms
+  $h = $dlg.Current.NativeWindowHandle
+  if ($h -and $h -ne [IntPtr]::Zero) {
+    $sig = '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);'
+    Add-Type -MemberDefinition $sig -Name WinFg -Namespace Win32 -PassThru | Out-Null
+    [Win32.WinFg]::SetForegroundWindow($h) | Out-Null
+  }
+  Start-Sleep -Seconds 1
+  [System.Windows.Forms.SendKeys]::SendWait("%n")
+  Start-Sleep -Seconds 1
+  [System.Windows.Forms.SendKeys]::SendWait($fullPdf)
+  Start-Sleep -Seconds 1
+  [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+  Say "KEYS_SENT"
 }
 Start-Sleep -Seconds 1
-$openBtn = Find-In $dlg "Open"
-if (-not $openBtn) { Say "NO_OPEN_BUTTON"; Dump-Ui; exit 6 }
-try {
-  $openBtn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-  Say "INVOKED:Open"
-} catch {
-  Say ("OPEN_FAIL:{0}" -f $_.Exception.Message)
-  Dump-Ui; exit 6
+if ($edit) {
+  $openBtn = Find-In $dlg "Open"
+  if (-not $openBtn) { Say "NO_OPEN_BUTTON"; Dump-Ui; exit 6 }
+  try {
+    $openBtn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Say "INVOKED:Open"
+  } catch {
+    Say ("OPEN_FAIL:{0}" -f $_.Exception.Message)
+    Dump-Ui; exit 6
+  }
 }
 
 # Wait for the page to rasterize (log line "Page 1/1 rasterized at 300 DPI").
