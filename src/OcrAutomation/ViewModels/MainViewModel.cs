@@ -531,12 +531,23 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
         AddLog($"OCR path winner: {result.EngineName}.");
 
+        // Merge the upright passes by line union instead of trusting the
+        // winner wholesale: sparse segmentation fragments clean horizontal
+        // words (it split "TARGET" into "T." and "RGET 123" on the smoke
+        // capture, failing the smoke check), while Auto reads those lines
+        // whole. The union keeps the clean line and the sparse-only lines
+        // side by side; the winner's lines come first and its confidence
+        // is still the reported one.
+        var mergedText = result.Text ?? string.Empty;
+        mergedText = MergeOcrText(mergedText, rawResult.Text);
+        mergedText = MergeOcrText(mergedText, proResult.Text);
+        mergedText = MergeOcrText(mergedText, sparseResult.Text);
+
         // Drawings put most dimension text vertical, which the upright passes
         // cannot read at all. Read the processed image rotated 90 degrees
         // clockwise with sparse segmentation and merge any lines the upright
         // passes missed; a second, upscaled rotated pass catches smaller
         // vertical text.
-        var mergedText = result.Text ?? string.Empty;
         using (var rotated = Rotate90Clockwise(processed))
         {
             var rotatedResult = await engine.RecognizeAsync(rotated, PageSegMode.SparseText);
