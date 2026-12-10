@@ -547,19 +547,32 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         // cannot read at all. Read the processed image rotated 90 degrees
         // clockwise with sparse segmentation and merge any lines the upright
         // passes missed; a second, upscaled rotated pass catches smaller
-        // vertical text.
-        using (var rotated = Rotate90Clockwise(processed))
+        // vertical text. But only when the upright passes read the page
+        // poorly: on an upright text page the rotated passes only produce
+        // garbage (on the Attention paper they appended ~400 lines of
+        // single-character fragments and halved the delivered precision),
+        // while a drawing reads at low confidence upright (35% here versus
+        // 90% for clean text) and genuinely needs the rotated pass. The word
+        // floor keeps sparse but confident drawings (few horizontal labels)
+        // on the rotated path too.
+        var uprightWordCount = CountWords(result.Text);
+        var uprightReadsWell = result.Confidence >= 0.60 && uprightWordCount >= 100;
+        AddLog($"OCR upright read: {uprightWordCount} word(s), {result.Confidence:P0} confidence; rotated passes {(uprightReadsWell ? "skipped (page already read well)" : "enabled")}.");
+        if (!uprightReadsWell)
         {
-            var rotatedResult = await engine.RecognizeAsync(rotated, PageSegMode.SparseText);
-            AddLog($"OCR rotated pass: {rotatedResult.BoundingBoxes.Count} word(s), {rotatedResult.Confidence:P0} confidence.");
-            mergedText = MergeOcrText(mergedText, rotatedResult.Text);
-
-            if (rotated.Width <= 7000 && rotated.Height <= 7000)
+            using (var rotated = Rotate90Clockwise(processed))
             {
-                using var rotatedBig = Upscale2x(rotated);
-                var rotatedBigResult = await engine.RecognizeAsync(rotatedBig, PageSegMode.SparseText);
-                AddLog($"OCR rotated+upscaled pass: {rotatedBigResult.BoundingBoxes.Count} word(s), {rotatedBigResult.Confidence:P0} confidence.");
-                mergedText = MergeOcrText(mergedText, rotatedBigResult.Text);
+                var rotatedResult = await engine.RecognizeAsync(rotated, PageSegMode.SparseText);
+                AddLog($"OCR rotated pass: {rotatedResult.BoundingBoxes.Count} word(s), {rotatedResult.Confidence:P0} confidence.");
+                mergedText = MergeOcrText(mergedText, rotatedResult.Text, minAlphanumeric: 2);
+
+                if (rotated.Width <= 7000 && rotated.Height <= 7000)
+                {
+                    using var rotatedBig = Upscale2x(rotated);
+                    var rotatedBigResult = await engine.RecognizeAsync(rotatedBig, PageSegMode.SparseText);
+                    AddLog($"OCR rotated+upscaled pass: {rotatedBigResult.BoundingBoxes.Count} word(s), {rotatedBigResult.Confidence:P0} confidence.");
+                    mergedText = MergeOcrText(mergedText, rotatedBigResult.Text, minAlphanumeric: 2);
+                }
             }
         }
 
@@ -1015,9 +1028,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// Appends lines from an extra OCR pass that the main text does not already
     /// have, skipping pure-punctuation noise. The rotated pass reads vertical
-    /// dimension text; the main pass reads the rest.
+    /// dimension text; the main pass reads the rest. Rotated merges ask for at
+    /// least two letters/digits per line, which drops the single-character
+    /// fragments a rotated pass produces on an upright page without dropping
+    /// any real dimension value (the shortest, "12", has two).
     /// </summary>
-    private static string MergeOcrText(string main, string? extra)
+    private static string MergeOcrText(string main, string? extra, int minAlphanumeric = 1)
     {
         if (string.IsNullOrWhiteSpace(extra)) return main ?? string.Empty;
         if (string.IsNullOrWhiteSpace(main)) return extra.Trim();
@@ -1033,11 +1049,30 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             var t = line.Trim().Trim('\f');
             if (t.Length == 0) continue;
             if (!seen.Add(t)) continue;
-            if (!t.Any(char.IsLetterOrDigit)) continue;
+            var alnum = 0;
+            foreach (var c in t) if (char.IsLetterOrDigit(c)) alnum++;
+            if (alnum < minAlphanumeric) continue;
             merged.AppendLine();
             merged.Append(t);
         }
         return merged.ToString();
+    }
+
+    /// <summary>Counts whitespace-separated words (letter/digit runs) in OCR text.</summary>
+    private static int CountWords(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0;
+        var count = 0;
+        var inWord = false;
+        foreach (var c in text)
+        {
+            if (char.IsLetterOrDigit(c))
+            {
+                if (!inWord) { count++; inWord = true; }
+            }
+            else inWord = false;
+        }
+        return count;
     }
 
     [RelayCommand]
