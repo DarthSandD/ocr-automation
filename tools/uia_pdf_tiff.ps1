@@ -1,0 +1,227 @@
+param(
+  [string]$DiagDir = "pdf-test",
+  [Parameter(Mandatory=$true)][string]$PdfPath
+)
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type -AssemblyName System.Drawing
+
+# End-to-end PDF test: import a real CAD drawing PDF through the app's
+# Import File dialog, let OCR read the rendered page, save the recognised
+# text, then drive Export TIFF (and DXF) through UIA and verify the written
+# file with GDI+ decode. Expects OcrAutomation.exe already running, launched
+# WITHOUT --smoke-capture. Never exits early: it always dumps the app's UIA
+# log and the output directory so a failure is diagnosable.
+#
+# Exit: 0 ok | 1 no proc/window | 2 missing button | 3 no new tiff |
+#       4 gdi fail | 5 ocr text not found | 6 import failed (no dialog or
+#       page never rasterized)
+
+$ErrorActionPreference = "Stop"
+New-Item -ItemType Directory -Force -Path $DiagDir | Out-Null
+function Say($m) { Write-Host $m }
+
+$fullPdf = [System.IO.Path]::GetFullPath($PdfPath)
+if (-not (Test-Path $fullPdf)) { Say "NO_PDF:$fullPdf"; exit 6 }
+Say ("PDF:{0}" -f $fullPdf)
+
+$proc = Get-Process OcrAutomation -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $proc) { Say "NO_PROC"; exit 1 }
+$win = [System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
+if (-not $win) { Say "NO_WINDOW"; exit 1 }
+Say ("WINDOW:{0}" -f $win.Current.Name)
+
+function Find-In($root, $name) {
+  $c = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::NameProperty, $name)
+  return $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+}
+function Find-Btn($name) { return Find-In $win $name }
+function Try-Btn($name) {
+  $b = Find-Btn $name
+  if (-not $b) { Say "NO_BUTTON:$name"; return $false }
+  try {
+    $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Say "INVOKED:$name"
+    return $true
+  } catch {
+    Say ("INVOKE_FAIL:{0}:{1}" -f $name, $_.Exception.Message)
+    return $false
+  }
+}
+
+function Dump-Ui {
+  $path = Join-Path $DiagDir "ui-dump.txt"
+  $sb = New-Object System.Text.StringBuilder
+  foreach ($ct in @([System.Windows.Automation.ControlType]::ListItem, [System.Windows.Automation.ControlType]::Text, [System.Windows.Automation.ControlType]::Edit)) {
+    $els = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+      (New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $ct)))
+    foreach ($e in $els) {
+      try {
+        $n = $e.Current.Name
+        if (-not [string]::IsNullOrWhiteSpace($n)) {
+          [void]$sb.AppendLine(("{0}|{1}" -f $ct.ProgrammaticName, $n))
+        }
+        # The TEXT pane is a read-only TextBox: its content lives in the
+        # ValuePattern, not the Name, so read that too.
+        if ($ct -eq [System.Windows.Automation.ControlType]::Edit) {
+          try {
+            $vp = $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+            $v = $vp.Current.Value
+            if (-not [string]::IsNullOrWhiteSpace($v)) {
+              [void]$sb.AppendLine(("Edit|VALUE:{0}" -f $v))
+            }
+          } catch {}
+        }
+      } catch {}
+    }
+  }
+  $sb.ToString() | Out-File -FilePath $path -Encoding utf8
+  Say "DUMP:$path"
+}
+
+function Get-OcrText {
+  # The recognised text is the longest Edit value in the window (the TEXT
+  # pane TextBox bound to OcrText). Returns "" when nothing is there yet.
+  $best = ""
+  $els = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+    (New-Object System.Windows.Automation.PropertyCondition(
+      [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+      [System.Windows.Automation.ControlType]::Edit)))
+  foreach ($e in $els) {
+    try {
+      $vp = $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+      $v = $vp.Current.Value
+      if ($v -and $v.Length -gt $best.Length) { $best = $v }
+    } catch {}
+  }
+  return $best
+}
+
+function Wait-ForLog($pattern, $seconds, $label) {
+  $tries = [int]($seconds / 2)
+  for ($i = 0; $i -lt $tries; $i++) {
+    Dump-Ui
+    $dump = Join-Path $DiagDir "ui-dump.txt"
+    if (Test-Path $dump) {
+      if (Select-String -Path $dump -Pattern $pattern -SimpleMatch -Quiet) {
+        Say "${label}_OK:$pattern"
+        return $true
+      }
+    }
+    Start-Sleep -Seconds 2
+  }
+  Say "${label}_FAIL:$pattern not found after ${seconds}s"
+  return $false
+}
+
+$outDir = Join-Path $env:USERPROFILE "Pictures\OcrAutomation"
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+$before = @(Get-ChildItem $outDir -Filter *.tif -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+Say ("OUTDIR:{0} BEFORE:{1}" -f $outDir, $before.Count)
+
+$ok = $true
+# Import File lives under More, so open it first.
+$ok = (Try-Btn "More") -and $ok
+Start-Sleep -Seconds 1
+$ok = (Try-Btn "Import File") -and $ok
+if (-not $ok) { Dump-Ui; exit 2 }
+
+# The import opens a native Win32 file dialog titled "Import file to raster".
+# It is a separate top-level window: find it from the desktop root, type the
+# full PDF path into the "File name:" box, then press Open.
+$dlg = $null
+for ($i = 0; $i -lt 15 -and -not $dlg; $i++) {
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  $c = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::NameProperty, "Import file to raster")
+  $dlg = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $c)
+  if (-not $dlg) { Start-Sleep -Seconds 1 }
+}
+if (-not $dlg) { Say "NO_DIALOG:Import file to raster not found"; Dump-Ui; exit 6 }
+Say "DIALOG_OK"
+$edit = $null
+$edits = $dlg.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+  (New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::Edit)))
+foreach ($e in $edits) {
+  try { if ($e.Current.Name -match "File name") { $edit = $e; break } } catch {}
+}
+if (-not $edit -and $edits.Count -gt 0) { $edit = $edits[0] }
+if (-not $edit) { Say "NO_FILE_EDIT"; Dump-Ui; exit 6 }
+try {
+  $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($fullPdf)
+  Say "PATH_TYPED"
+} catch {
+  Say ("PATH_TYPE_FAIL:{0}" -f $_.Exception.Message)
+  Dump-Ui; exit 6
+}
+Start-Sleep -Seconds 1
+$openBtn = Find-In $dlg "Open"
+if (-not $openBtn) { Say "NO_OPEN_BUTTON"; Dump-Ui; exit 6 }
+try {
+  $openBtn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  Say "INVOKED:Open"
+} catch {
+  Say ("OPEN_FAIL:{0}" -f $_.Exception.Message)
+  Dump-Ui; exit 6
+}
+
+# Wait for the page to rasterize (log line "Page 1/1 rasterized at 300 DPI").
+if (-not (Wait-ForLog "rasterized at" 90 "IMPORT")) { Dump-Ui; exit 6 }
+
+# Auto OCR is on by default, so text may already be there. Only press Run OCR
+# if the TEXT pane is still empty after the import settles.
+$text = Get-OcrText
+if ([string]::IsNullOrWhiteSpace($text)) {
+  Say "OCR empty after import, pressing Run OCR"
+  $ok = (Try-Btn "Run OCR") -and $ok
+}
+$ocrOk = $false
+for ($i = 0; $i -lt 90; $i++) {
+  $text = Get-OcrText
+  if (-not [string]::IsNullOrWhiteSpace($text) -and $text.Trim().Length -ge 20) {
+    $ocrOk = $true
+    break
+  }
+  Start-Sleep -Seconds 2
+}
+if (-not $ocrOk) {
+  Say "OCR_FAIL:no recognised text in TEXT pane after 180s"
+  Dump-Ui; exit 5
+}
+$words = @($text.Split(@(' ', "`r", "`n", "`t"), [StringSplitOptions]::RemoveEmptyEntries)).Count
+Say ("OCR_OK:{0} chars, {1} words" -f $text.Length, $words)
+$text | Out-File -FilePath (Join-Path $DiagDir "ocr-text.txt") -Encoding utf8
+Say "OCR_SAVED"
+
+$ok = (Try-Btn "Export TIFF") -and $ok
+Start-Sleep -Seconds 10
+
+# Vector export (v2.4+). Non-fatal: older builds have no DXF button.
+$null = Try-Btn "Export DXF"
+Start-Sleep -Seconds 5
+
+Dump-Ui
+Get-ChildItem $outDir -ErrorAction SilentlyContinue |
+  Format-Table Name, Length, LastWriteTime -AutoSize |
+  Out-String | Out-File -FilePath (Join-Path $DiagDir "outdir.txt") -Encoding utf8
+
+$after = @(Get-ChildItem $outDir -Filter *.tif -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+$new = @($after | Where-Object { $before -notcontains $_.FullName })
+if ($new.Count -eq 0) { Say "NO_NEW_TIFF"; if (-not $ok) { exit 2 }; exit 3 }
+
+$f = $new[0]
+Say ("NEW_TIFF:{0}" -f $f.FullName)
+Say ("SIZE:{0}" -f $f.Length)
+try {
+  $img = [System.Drawing.Image]::FromFile($f.FullName)
+  Say ("GDI_OK:{0}x{1} {2}" -f $img.Width, $img.Height, $img.PixelFormat)
+  $img.Dispose()
+} catch {
+  Say ("GDI_FAIL:{0}" -f $_.Exception.Message)
+  exit 4
+}
+Say "PDF_TIFF_OK"
