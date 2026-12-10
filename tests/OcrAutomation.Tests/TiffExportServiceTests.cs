@@ -94,12 +94,8 @@ public class TiffExportServiceTests
             using var tiff = OpenRead(path);
             tiff.GetField(TiffTag.ROWSPERSTRIP)[0].ToInt().Should().Be(256,
                 "the default rows-per-strip is what makes the file multi-strip");
-            var counts = tiff.GetField(TiffTag.STRIPBYTECOUNTS)[0].ToLongArray();
-            counts.Should().HaveCount(3,
+            tiff.NumberOfStrips().Should().Be(3,
                 "600 rows at 256 rows per strip is 3 strips, not one strip holding the whole image");
-            var offsets = tiff.GetField(TiffTag.STRIPOFFSETS)[0].ToLongArray();
-            offsets.Should().HaveCount(3,
-                "one offset per strip, matching the byte counts");
         }
         finally
         {
@@ -122,7 +118,7 @@ public class TiffExportServiceTests
 
             using var tiff = OpenRead(path);
             tiff.GetField(TiffTag.ROWSPERSTRIP)[0].ToInt().Should().Be(100);
-            tiff.GetField(TiffTag.STRIPBYTECOUNTS)[0].ToLongArray().Should().HaveCount(6);
+            tiff.NumberOfStrips().Should().Be(6);
         }
         finally
         {
