@@ -9,8 +9,8 @@ public class PreprocessingPipeline : IPreprocessingPipeline
 {
     private bool _enableGrayscale = true;
     private bool _enableContrastEnhancement = true;
-    private bool _enableAdaptiveThreshold = false;
-    private bool _enableDeskew = false;
+    private bool _enableAdaptiveThreshold = true;
+    private bool _enableDeskew = true;
     private bool _enableSharpening = false;
     private bool _enableUpscaleSmall = true;
 
@@ -57,28 +57,34 @@ public class PreprocessingPipeline : IPreprocessingPipeline
             clahe.Apply(processed, processed);
         }
 
-        // Step 3: Adaptive threshold (black text on white background)
+        // Step 3: Adaptive threshold (black text on white background).
+        // The block size scales with the image: the old fixed 11 was smaller
+        // than one character on a 300 DPI drawing and fragmented strokes.
         if (_enableAdaptiveThreshold)
         {
+            int blockSize = processed.Width / 50;
+            if (blockSize % 2 == 0) blockSize++;
+            blockSize = Math.Clamp(blockSize, 21, 101);
             Cv2.AdaptiveThreshold(
                 processed,
                 processed,
                 255,
                 AdaptiveThresholdTypes.GaussianC,
                 ThresholdTypes.BinaryInv,
-                blockSize: 11,
-                c: 2);
+                blockSize: blockSize,
+                c: 10);
 
             // Invert back so text is black on white for Tesseract
             Cv2.BitwiseNot(processed, processed);
         }
 
-        // Step 4: Deskew (detect and correct text orientation)
+        // Step 4: Deskew (detect and correct text orientation). Only small
+        // angles are corrected: a drawing's own vertical and isometric lines
+        // are not skew, and rotating by them would destroy the page.
         if (_enableDeskew)
         {
-            processed.CopyTo(processed);
             var angle = DetectSkewAngle(processed);
-            if (Math.Abs(angle) > 0.5) // Only rotate if angle is significant
+            if (Math.Abs(angle) > 0.5 && Math.Abs(angle) <= 10)
             {
                 var center = new Point2f(processed.Width / 2f, processed.Height / 2f);
                 using var rotationMatrix = Cv2.GetRotationMatrix2D(center, angle, 1.0);
@@ -120,6 +126,11 @@ public class PreprocessingPipeline : IPreprocessingPipeline
             foreach (var line in lines)
             {
                 var angle = Math.Atan2(line.P2.Y - line.P1.Y, line.P2.X - line.P1.X) * 180 / Math.PI;
+                // Fold to [-45, 45]: on a drawing, vertical lines read as
+                // ~90 degrees and isometric lines as ~30, and the raw median
+                // of those would rotate the whole page for no reason.
+                while (angle > 45) angle -= 90;
+                while (angle < -45) angle += 90;
                 angles.Add(angle);
             }
 

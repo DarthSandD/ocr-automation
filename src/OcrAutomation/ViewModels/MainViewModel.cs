@@ -10,6 +10,7 @@ using OcrAutomation.Services.Interfaces;
 using OcrAutomation.Services;
 using OcrAutomation.Services.OcrEngines;
 using OcrAutomation.Utilities;
+using Tesseract;
 
 namespace OcrAutomation.ViewModels;
 
@@ -514,34 +515,63 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        // Perform OCR on BOTH raw and preprocessed images; keep the better result.
-        // (Preprocessing can destroy clean screenshots, raw can miss noisy scans.)
+        // Perform OCR on raw, preprocessed, and sparse-segmented images; keep
+        // the best. (Preprocessing can destroy clean screenshots, raw can miss
+        // noisy scans, and sparse segmentation finds scattered labels on
+        // drawings that Auto misses entirely.)
         var rawResult = await engine.RecognizeAsync(_lastCapturedBitmap);
         var proResult = await engine.RecognizeAsync(processed);
+        var sparseResult = await engine.RecognizeAsync(processed, PageSegMode.SparseText);
         var result = PickBetterOcrResult(rawResult, proResult);
+        if ((sparseResult.Text ?? string.Empty).Trim().Length > (result.Text ?? string.Empty).Trim().Length)
+        {
+            result = sparseResult;
+            result.EngineName = (result.EngineName ?? "OCR") + " (sparse)";
+        }
         AddLog($"OCR path winner: {result.EngineName}.");
 
-        OcrText = result.Text;
+        // Drawings put most dimension text vertical, which the upright passes
+        // cannot read at all. Read the processed image rotated 90 degrees
+        // clockwise with sparse segmentation and merge any lines the upright
+        // passes missed; a second, upscaled rotated pass catches smaller
+        // vertical text.
+        var mergedText = result.Text ?? string.Empty;
+        using (var rotated = Rotate90Clockwise(processed))
+        {
+            var rotatedResult = await engine.RecognizeAsync(rotated, PageSegMode.SparseText);
+            AddLog($"OCR rotated pass: {rotatedResult.BoundingBoxes.Count} word(s), {rotatedResult.Confidence:P0} confidence.");
+            mergedText = MergeOcrText(mergedText, rotatedResult.Text);
+
+            if (rotated.Width <= 7000 && rotated.Height <= 7000)
+            {
+                using var rotatedBig = Upscale2x(rotated);
+                var rotatedBigResult = await engine.RecognizeAsync(rotatedBig, PageSegMode.SparseText);
+                AddLog($"OCR rotated+upscaled pass: {rotatedBigResult.BoundingBoxes.Count} word(s), {rotatedBigResult.Confidence:P0} confidence.");
+                mergedText = MergeOcrText(mergedText, rotatedBigResult.Text);
+            }
+        }
+
+        OcrText = mergedText;
         Confidence = result.Confidence;
 
         AddLog($"OCR completed. Confidence: {Confidence:P2}");
 
-        if (string.IsNullOrWhiteSpace(result.Text))
+        if (string.IsNullOrWhiteSpace(OcrText))
         {
             AddLog("No text recognized — try a larger region / different window, or disable preprocessing for clean screenshots.");
         }
         else
         {
-            var preview = result.Text.Length > 200
-                ? result.Text.Substring(0, 200) + "..."
-                : result.Text;
-            AddLog($"Recognized text ({result.BoundingBoxes.Count} word(s)):\n{preview}");
+            var preview = OcrText.Length > 200
+                ? OcrText.Substring(0, 200) + "..."
+                : OcrText;
+            AddLog($"Recognized text ({OcrWordCount} word(s)):\n{preview}");
 
             // Snipping-tool behaviour: the extracted text is already on the
             // clipboard, so the next Ctrl+V anywhere pastes it.
             try
             {
-                System.Windows.Clipboard.SetText(result.Text);
+                System.Windows.Clipboard.SetText(OcrText);
                 AddLog("Text copied to clipboard automatically.");
             }
             catch (Exception clipEx)
@@ -942,6 +972,60 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (sb > sa) { b.EngineName = (b.EngineName ?? "OCR") + " (preprocessed)"; return b; }
         a.EngineName = (a.EngineName ?? "OCR") + " (raw)";
         return a;
+    }
+
+    /// <summary>
+    /// Rotates a bitmap 90 degrees clockwise. GDI+ rotates clockwise for a
+    /// positive angle, so this turns vertical dimension text horizontal for
+    /// Tesseract, which cannot read vertical text.
+    /// </summary>
+    private static Bitmap Rotate90Clockwise(Bitmap source)
+    {
+        var rotated = new Bitmap(source.Height, source.Width, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        using var g = Graphics.FromImage(rotated);
+        g.TranslateTransform(rotated.Width / 2f, rotated.Height / 2f);
+        g.RotateTransform(90);
+        g.TranslateTransform(-source.Width / 2f, -source.Height / 2f);
+        g.DrawImage(source, 0, 0);
+        return rotated;
+    }
+
+    /// <summary>2x bicubic upscale, for small text Tesseract would otherwise miss.</summary>
+    private static Bitmap Upscale2x(Bitmap source)
+    {
+        var up = new Bitmap(source.Width * 2, source.Height * 2, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        using var g = Graphics.FromImage(up);
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.DrawImage(source, 0, 0, up.Width, up.Height);
+        return up;
+    }
+
+    /// <summary>
+    /// Appends lines from an extra OCR pass that the main text does not already
+    /// have, skipping pure-punctuation noise. The rotated pass reads vertical
+    /// dimension text; the main pass reads the rest.
+    /// </summary>
+    private static string MergeOcrText(string main, string? extra)
+    {
+        if (string.IsNullOrWhiteSpace(extra)) return main ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(main)) return extra.Trim();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in main.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
+        {
+            var t = line.Trim().Trim('\f');
+            if (t.Length > 0) seen.Add(t);
+        }
+        var merged = new StringBuilder(main.TrimEnd());
+        foreach (var line in extra.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
+        {
+            var t = line.Trim().Trim('\f');
+            if (t.Length == 0) continue;
+            if (!seen.Add(t)) continue;
+            if (!t.Any(char.IsLetterOrDigit)) continue;
+            merged.AppendLine();
+            merged.Append(t);
+        }
+        return merged.ToString();
     }
 
     [RelayCommand]
