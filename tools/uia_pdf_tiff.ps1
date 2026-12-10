@@ -129,27 +129,56 @@ $ok = (Try-Btn "Import File") -and $ok
 if (-not $ok) { Dump-Ui; exit 2 }
 
 # The import opens a native Win32 file dialog titled "Import file to raster".
-# It is a separate top-level window: find it from the desktop root, type the
-# full PDF path into the "File name:" box, then press Open.
+# It is a UIA descendant of the app window (its Explorer controls show up in
+# the app's own UI dump), not a direct child of the desktop root, so search
+# under the app window first and only fall back to the desktop root.
 $dlg = $null
 for ($i = 0; $i -lt 15 -and -not $dlg; $i++) {
-  $root = [System.Windows.Automation.AutomationElement]::RootElement
-  $c = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::NameProperty, "Import file to raster")
-  $dlg = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $c)
+  $wins = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+    (New-Object System.Windows.Automation.PropertyCondition(
+      [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+      [System.Windows.Automation.ControlType]::Window)))
+  foreach ($w in $wins) {
+    try { if ($w.Current.Name -eq "Import file to raster") { $dlg = $w; break } } catch {}
+  }
+  if (-not $dlg) {
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $c = New-Object System.Windows.Automation.PropertyCondition(
+      [System.Windows.Automation.AutomationElement]::NameProperty, "Import file to raster")
+    $dlg = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $c)
+  }
   if (-not $dlg) { Start-Sleep -Seconds 1 }
 }
 if (-not $dlg) { Say "NO_DIALOG:Import file to raster not found"; Dump-Ui; exit 6 }
 Say "DIALOG_OK"
+# The file name box is an Edit inside the "File name:" ComboBox. It is
+# unnamed and empty, so it never shows up in a UI dump by name: find the
+# ComboBox, then its Edit child.
 $edit = $null
-$edits = $dlg.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+$combos = $dlg.FindAll([System.Windows.Automation.TreeScope]::Descendants,
   (New-Object System.Windows.Automation.PropertyCondition(
     [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-    [System.Windows.Automation.ControlType]::Edit)))
-foreach ($e in $edits) {
-  try { if ($e.Current.Name -match "File name") { $edit = $e; break } } catch {}
+    [System.Windows.Automation.ControlType]::ComboBox)))
+foreach ($cb in $combos) {
+  try {
+    if ($cb.Current.Name -match "File name") {
+      $edit = $cb.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition(
+          [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+          [System.Windows.Automation.ControlType]::Edit)))
+      if ($edit) { break }
+    }
+  } catch {}
 }
-if (-not $edit -and $edits.Count -gt 0) { $edit = $edits[0] }
+if (-not $edit) {
+  $edits = $dlg.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+    (New-Object System.Windows.Automation.PropertyCondition(
+      [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+      [System.Windows.Automation.ControlType]::Edit)))
+  foreach ($e in $edits) {
+    try { if ($e.Current.Name -match "File name") { $edit = $e; break } } catch {}
+  }
+}
 if (-not $edit) { Say "NO_FILE_EDIT"; Dump-Ui; exit 6 }
 try {
   $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($fullPdf)
