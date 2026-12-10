@@ -66,6 +66,14 @@ public class TesseractOcrEngine : IOcrEngine
     }
 
     public async Task<OcrResult> RecognizeAsync(Bitmap image, CancellationToken cancellationToken = default)
+        => await RecognizeAsync(image, PageSegMode.Auto, cancellationToken);
+
+    /// <summary>
+    /// Same as <see cref="RecognizeAsync(Bitmap, CancellationToken)"/> but with
+    /// an explicit segmentation mode. Sparse text finds scattered labels on
+    /// drawings that Auto segmentation misses entirely.
+    /// </summary>
+    public async Task<OcrResult> RecognizeAsync(Bitmap image, PageSegMode pageSegMode, CancellationToken cancellationToken = default)
     {
         return await Task.Run(() =>
         {
@@ -75,6 +83,8 @@ public class TesseractOcrEngine : IOcrEngine
             {
                 throw new InvalidOperationException("Tesseract engine is not initialized");
             }
+
+            _engine.DefaultPageSegMode = pageSegMode;
 
             // Convert Bitmap to Pix
             using var memStream = new System.IO.MemoryStream();

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using OcrAutomation.Models;
 using OcrAutomation.Services.Interfaces;
@@ -21,14 +22,30 @@ public class MappingService : IMappingService
         }
 
         var json = await File.ReadAllTextAsync(filePath);
-        _rules = JsonSerializer.Deserialize<MappingRuleCollection>(json) ?? new MappingRuleCollection();
+        // Case-insensitive: the rules file on disk is camelCase ("rules",
+        // "name", "type", "value") while the model properties are PascalCase.
+        // With the default case-sensitive setting, "rules" never bound to
+        // Rules, so the app silently loaded 0 rules for every build.
+        // The string enum converter is needed too: without it System.Text.Json
+        // expects the ActionType as a number, so "Click" throws instead of
+        // loading. That was the CI failure on the first version of this fix.
+        var options = new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true,
+            Converters = { new JsonStringEnumConverter() }
+        };
+        _rules = JsonSerializer.Deserialize<MappingRuleCollection>(json, options) ?? new MappingRuleCollection();
     }
 
     public async Task SaveRulesAsync(string filePath)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(filePath));
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        var options = new JsonSerializerOptions { WriteIndented = true };
+        var options = new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Converters = { new JsonStringEnumConverter() }
+        };
         var json = JsonSerializer.Serialize(_rules, options);
         await File.WriteAllTextAsync(filePath, json);
     }

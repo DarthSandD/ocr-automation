@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using System.Drawing;
@@ -10,6 +11,7 @@ using OcrAutomation.Services.Interfaces;
 using OcrAutomation.Services;
 using OcrAutomation.Services.OcrEngines;
 using OcrAutomation.Utilities;
+using Tesseract;
 
 namespace OcrAutomation.ViewModels;
 
@@ -27,10 +29,30 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private const double LowConfidenceThreshold = 0.6;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCapturedImage))]
     private BitmapSource? _capturedImage;
 
+    public bool HasCapturedImage => CapturedImage != null;
+
+    /// <summary>True once the current capture has been exported (TIFF or
+    /// vector). Drives the step-3 done state in the rail. A new capture
+    /// resets it, so the rail never claims an export for the wrong image.</summary>
     [ObservableProperty]
+    private bool _hasExported;
+
+    partial void OnCapturedImageChanged(BitmapSource? value) => HasExported = false;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOcrText))]
+    [NotifyPropertyChangedFor(nameof(OcrWordCount))]
     private string _ocrText = string.Empty;
+
+    public bool HasOcrText => !string.IsNullOrWhiteSpace(OcrText);
+
+    /// <summary>Word count of the recognised text, for the Text pane footer.</summary>
+    public int OcrWordCount => string.IsNullOrWhiteSpace(OcrText)
+        ? 0
+        : OcrText.Split(new[] { ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConfidence))]
@@ -80,12 +102,43 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private ObservableCollection<MappingRule> _mappingRules = new();
 
+    /// <summary>True when at least one mapping rule is loaded. The Rules pane
+    /// hides itself when this is false, so an empty grid never reads as a
+    /// broken feature. (Published builds used to load 0 rules because
+    /// sample_mappings.json was never copied to the output folder; the
+    /// csproj now bundles it, and this flag is the fallback.)</summary>
+    public bool HasMappingRules => MappingRules.Count > 0;
+
     [ObservableProperty]
     private bool _isBusy;
 
     /// <summary>When true, capture/import automatically runs OCR and copies text.</summary>
     [ObservableProperty]
     private bool _autoOcrOnCapture = true;
+
+    /// <summary>True when the dark theme is active. The header toggle flips it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ThemeToggleLabel))]
+    private bool _isDarkMode;
+
+    /// <summary>Label on the header theme button: what the next tap switches to.</summary>
+    public string ThemeToggleLabel => IsDarkMode ? "☀ Light" : "☾ Dark";
+
+    [RelayCommand]
+    private void ToggleTheme()
+    {
+        IsDarkMode = !IsDarkMode;
+        ThemeManager.Apply(IsDarkMode);
+        AddLog(IsDarkMode ? "Switched to dark mode." : "Switched to light mode.");
+        StatusMessage = IsDarkMode ? "Dark mode" : "Light mode";
+    }
+
+    /// <summary>When true, the More panel is open, showing every secondary tool and setting.</summary>
+    [ObservableProperty]
+    private bool _isMoreExpanded;
+
+    [RelayCommand]
+    private void ToggleMore() => IsMoreExpanded = !IsMoreExpanded;
 
     [ObservableProperty]
     private string _statusMessage = "Ready — click Snip & Extract Text";
@@ -185,6 +238,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _mappingService = mappingService;
         _ocrEngines = ocrEngines.ToList();
         _vectorizeService = vectorizeService ?? new VectorizeService();
+        _isDarkMode = ThemeManager.IsDarkMode;
+        MappingRules.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMappingRules));
 
         _ = LoadMappingsAsync();
     }
@@ -461,34 +516,87 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        // Perform OCR on BOTH raw and preprocessed images; keep the better result.
-        // (Preprocessing can destroy clean screenshots, raw can miss noisy scans.)
+        // Perform OCR on raw, preprocessed, and sparse-segmented images; keep
+        // the best. (Preprocessing can destroy clean screenshots, raw can miss
+        // noisy scans, and sparse segmentation finds scattered labels on
+        // drawings that Auto misses entirely.)
         var rawResult = await engine.RecognizeAsync(_lastCapturedBitmap);
         var proResult = await engine.RecognizeAsync(processed);
+        var sparseResult = await engine.RecognizeAsync(processed, PageSegMode.SparseText);
         var result = PickBetterOcrResult(rawResult, proResult);
+        if ((sparseResult.Text ?? string.Empty).Trim().Length > (result.Text ?? string.Empty).Trim().Length)
+        {
+            result = sparseResult;
+            result.EngineName = (result.EngineName ?? "OCR") + " (sparse)";
+        }
         AddLog($"OCR path winner: {result.EngineName}.");
 
-        OcrText = result.Text;
+        // Merge the upright passes by line union instead of trusting the
+        // winner wholesale: sparse segmentation fragments clean horizontal
+        // words (it split "TARGET" into "T." and "RGET 123" on the smoke
+        // capture, failing the smoke check), while Auto reads those lines
+        // whole. The union keeps the clean line and the sparse-only lines
+        // side by side; the winner's lines come first and its confidence
+        // is still the reported one.
+        var mergedText = result.Text ?? string.Empty;
+        mergedText = MergeOcrText(mergedText, rawResult.Text);
+        mergedText = MergeOcrText(mergedText, proResult.Text);
+        mergedText = MergeOcrText(mergedText, sparseResult.Text);
+
+        // Drawings put most dimension text vertical, which the upright passes
+        // cannot read at all. Read the processed image rotated 90 degrees
+        // clockwise with sparse segmentation and merge any lines the upright
+        // passes missed; a second, upscaled rotated pass catches smaller
+        // vertical text. But only when the upright passes read the page
+        // poorly: on an upright text page the rotated passes only produce
+        // garbage (on the Attention paper they appended ~400 lines of
+        // single-character fragments and halved the delivered precision),
+        // while a drawing reads at low confidence upright (35% here versus
+        // 90% for clean text) and genuinely needs the rotated pass. The word
+        // floor keeps sparse but confident drawings (few horizontal labels)
+        // on the rotated path too.
+        var uprightWordCount = CountWords(result.Text);
+        var uprightReadsWell = result.Confidence >= 0.60 && uprightWordCount >= 100;
+        AddLog($"OCR upright read: {uprightWordCount} word(s), {result.Confidence:P0} confidence; rotated passes {(uprightReadsWell ? "skipped (page already read well)" : "enabled")}.");
+        if (!uprightReadsWell)
+        {
+            using (var rotated = Rotate90Clockwise(processed))
+            {
+                var rotatedResult = await engine.RecognizeAsync(rotated, PageSegMode.SparseText);
+                AddLog($"OCR rotated pass: {rotatedResult.BoundingBoxes.Count} word(s), {rotatedResult.Confidence:P0} confidence.");
+                mergedText = MergeOcrText(mergedText, rotatedResult.Text, minAlphanumeric: 2);
+
+                if (rotated.Width <= 7000 && rotated.Height <= 7000)
+                {
+                    using var rotatedBig = Upscale2x(rotated);
+                    var rotatedBigResult = await engine.RecognizeAsync(rotatedBig, PageSegMode.SparseText);
+                    AddLog($"OCR rotated+upscaled pass: {rotatedBigResult.BoundingBoxes.Count} word(s), {rotatedBigResult.Confidence:P0} confidence.");
+                    mergedText = MergeOcrText(mergedText, rotatedBigResult.Text, minAlphanumeric: 2);
+                }
+            }
+        }
+
+        OcrText = mergedText;
         Confidence = result.Confidence;
 
         AddLog($"OCR completed. Confidence: {Confidence:P2}");
 
-        if (string.IsNullOrWhiteSpace(result.Text))
+        if (string.IsNullOrWhiteSpace(OcrText))
         {
             AddLog("No text recognized — try a larger region / different window, or disable preprocessing for clean screenshots.");
         }
         else
         {
-            var preview = result.Text.Length > 200
-                ? result.Text.Substring(0, 200) + "..."
-                : result.Text;
-            AddLog($"Recognized text ({result.BoundingBoxes.Count} word(s)):\n{preview}");
+            var preview = OcrText.Length > 200
+                ? OcrText.Substring(0, 200) + "..."
+                : OcrText;
+            AddLog($"Recognized text ({OcrWordCount} word(s)):\n{preview}");
 
             // Snipping-tool behaviour: the extracted text is already on the
             // clipboard, so the next Ctrl+V anywhere pastes it.
             try
             {
-                System.Windows.Clipboard.SetText(result.Text);
+                System.Windows.Clipboard.SetText(OcrText);
                 AddLog("Text copied to clipboard automatically.");
             }
             catch (Exception clipEx)
@@ -800,6 +908,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             }
 
             StatusMessage = "TIFF exported";
+            HasExported = true;
         }
         catch (Exception ex)
         {
@@ -854,6 +963,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             if (format == VectorFormat.Dxf)
                 AddLog("DXF: attach/import in AutoCAD with INSERT or use as a tracing base. Text is traced as outlines, not editable text.");
             StatusMessage = $"{label} exported";
+            HasExported = true;
         }
         catch (Exception ex)
         {
@@ -887,6 +997,114 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (sb > sa) { b.EngineName = (b.EngineName ?? "OCR") + " (preprocessed)"; return b; }
         a.EngineName = (a.EngineName ?? "OCR") + " (raw)";
         return a;
+    }
+
+    /// <summary>
+    /// Rotates a bitmap 90 degrees clockwise. GDI+ rotates clockwise for a
+    /// positive angle, so this turns vertical dimension text horizontal for
+    /// Tesseract, which cannot read vertical text.
+    /// </summary>
+    private static Bitmap Rotate90Clockwise(Bitmap source)
+    {
+        var rotated = new Bitmap(source.Height, source.Width, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        using var g = Graphics.FromImage(rotated);
+        g.TranslateTransform(rotated.Width / 2f, rotated.Height / 2f);
+        g.RotateTransform(90);
+        g.TranslateTransform(-source.Width / 2f, -source.Height / 2f);
+        g.DrawImage(source, 0, 0);
+        return rotated;
+    }
+
+    /// <summary>2x bicubic upscale, for small text Tesseract would otherwise miss.</summary>
+    private static Bitmap Upscale2x(Bitmap source)
+    {
+        var up = new Bitmap(source.Width * 2, source.Height * 2, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        using var g = Graphics.FromImage(up);
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.DrawImage(source, 0, 0, up.Width, up.Height);
+        return up;
+    }
+
+    /// <summary>
+    /// Appends lines from an extra OCR pass that the main text does not already
+    /// have, skipping pure-punctuation noise. The rotated pass reads vertical
+    /// dimension text; the main pass reads the rest. Lines are compared by a
+    /// normalised key (lowercase, punctuation stripped, single-character
+    /// tokens dropped), so a second pass's slightly different reading of the
+    /// same line (different OCR noise on subscripts and symbols) is recognised
+    /// as the duplicate it is instead of being appended as a near-copy. A
+    /// line whose normalised key is empty falls back to its exact text, so
+    /// short fragments keep the old behaviour. Rotated merges ask for at
+    /// least two letters/digits per line, which drops the single-character
+    /// fragments a rotated pass produces on an upright page without dropping
+    /// any real dimension value (the shortest, "12", has two).
+    /// </summary>
+    private static string MergeOcrText(string main, string? extra, int minAlphanumeric = 1)
+    {
+        if (string.IsNullOrWhiteSpace(extra)) return main ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(main)) return extra.Trim();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in main.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
+        {
+            var t = line.Trim().Trim('\f');
+            if (t.Length > 0) seen.Add(NormalisedLineKey(t));
+        }
+        var merged = new StringBuilder(main.TrimEnd());
+        foreach (var line in extra.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
+        {
+            var t = line.Trim().Trim('\f');
+            if (t.Length == 0) continue;
+            if (!seen.Add(NormalisedLineKey(t))) continue;
+            var alnum = 0;
+            foreach (var c in t) if (char.IsLetterOrDigit(c)) alnum++;
+            if (alnum < minAlphanumeric) continue;
+            merged.AppendLine();
+            merged.Append(t);
+        }
+        return merged.ToString();
+    }
+
+    /// <summary>
+    /// Dedup key for an OCR line: lowercase, punctuation replaced by spaces,
+    /// single-character tokens dropped (they are usually OCR noise on
+    /// subscripts and symbols). Returns the exact trimmed line when nothing
+    /// is left, so short fragments keep the old exact-match behaviour.
+    /// </summary>
+    private static string NormalisedLineKey(string line)
+    {
+        var words = new List<string>();
+        var token = new StringBuilder();
+        foreach (var c in line.ToLowerInvariant())
+        {
+            if (char.IsLetterOrDigit(c))
+            {
+                token.Append(c);
+            }
+            else if (token.Length > 0)
+            {
+                if (token.Length > 1) words.Add(token.ToString());
+                token.Clear();
+            }
+        }
+        if (token.Length > 1) words.Add(token.ToString());
+        return words.Count > 0 ? string.Join(" ", words) : line;
+    }
+
+    /// <summary>Counts whitespace-separated words (letter/digit runs) in OCR text.</summary>
+    private static int CountWords(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0;
+        var count = 0;
+        var inWord = false;
+        foreach (var c in text)
+        {
+            if (char.IsLetterOrDigit(c))
+            {
+                if (!inWord) { count++; inWord = true; }
+            }
+            else inWord = false;
+        }
+        return count;
     }
 
     [RelayCommand]

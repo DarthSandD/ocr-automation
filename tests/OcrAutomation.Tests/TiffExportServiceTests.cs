@@ -77,6 +77,56 @@ public class TiffExportServiceTests
     }
 
     [Fact]
+    public void Grayscale_writes_rows_per_strip_and_multiple_strips()
+    {
+        // AutoCAD's raster reader rejects a TIFF with no RowsPerStrip tag:
+        // without it the writer emits a single strip holding the whole image.
+        var path = TempTiffPath();
+        try
+        {
+            using (var bitmap = MakeBitmap(64, 600))
+            {
+                new TiffExportService().WriteTiff(
+                    bitmap, path,
+                    new TiffExportOptions { Mode = TiffColorMode.Grayscale8, Dpi = 300 });
+            }
+
+            using var tiff = OpenRead(path);
+            tiff.GetField(TiffTag.ROWSPERSTRIP)[0].ToInt().Should().Be(256,
+                "the default rows-per-strip is what makes the file multi-strip");
+            tiff.NumberOfStrips().Should().Be(3,
+                "600 rows at 256 rows per strip is 3 strips, not one strip holding the whole image");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void RowsPerStrip_option_is_honoured()
+    {
+        var path = TempTiffPath();
+        try
+        {
+            using (var bitmap = MakeBitmap(64, 600))
+            {
+                new TiffExportService().WriteTiff(
+                    bitmap, path,
+                    new TiffExportOptions { Mode = TiffColorMode.Grayscale8, RowsPerStrip = 100 });
+            }
+
+            using var tiff = OpenRead(path);
+            tiff.GetField(TiffTag.ROWSPERSTRIP)[0].ToInt().Should().Be(100);
+            tiff.NumberOfStrips().Should().Be(6);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Grayscale_has_no_alpha_channel()
     {
         var path = TempTiffPath();

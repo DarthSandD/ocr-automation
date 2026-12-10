@@ -6,8 +6,8 @@
       "enabled": true,
       "actions": [
         {
-          "actionType": "Click",
-          "actionValue": ""
+          "type": "Click",
+          "value": ""
         }
       ]
     },
@@ -17,8 +17,8 @@
       "enabled": true,
       "actions": [
         {
-          "actionType": "Click",
-          "actionValue": ""
+          "type": "Click",
+          "value": ""
         }
       ]
     },
@@ -28,8 +28,8 @@
       "enabled": true,
       "actions": [
         {
-          "actionType": "Keystroke",
-          "actionValue": "Enter"
+          "type": "Keystroke",
+          "value": "Enter"
         }
       ]
     },
@@ -39,8 +39,8 @@
       "enabled": true,
       "actions": [
         {
-          "actionType": "SetText",
-          "actionValue": "admin"
+          "type": "SetText",
+          "value": "admin"
         }
       ]
     },
@@ -50,8 +50,8 @@
       "enabled": true,
       "actions": [
         {
-          "actionType": "SetText",
-          "actionValue": "secret"
+          "type": "SetText",
+          "value": "secret"
         }
       ]
     },
@@ -61,8 +61,8 @@
       "enabled": true,
       "actions": [
         {
-          "actionType": "Click",
-          "actionValue": ""
+          "type": "Click",
+          "value": ""
         }
       ]
     },
@@ -72,8 +72,8 @@
       "enabled": true,
       "actions": [
         {
-          "actionType": "Keystroke",
-          "actionValue": "Tab"
+          "type": "Keystroke",
+          "value": "Tab"
         }
       ]
     }

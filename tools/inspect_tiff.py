@@ -3,7 +3,9 @@
 
 Stdlib only (no Pillow/tifffile). Checks the contract OcrAutomation's
 TiffExportService writes: no alpha, photometric matches mode, DPI tags present,
-LZW/CCITT compression as expected, contiguous planar config.
+LZW/CCITT compression as expected, contiguous planar config, and RowsPerStrip
+present with the strip count matching it (a missing tag means a single-strip
+file AutoCAD's raster reader rejects).
 
 Usage:
     python tools/inspect_tiff.py path/to/file.tif [another.tif ...]
@@ -104,6 +106,27 @@ def inspect(path):
                 rc=1
             if 282 not in dec or 283 not in dec:
                 print("  WARN: missing X/YResolution (will insert at pixel size)")
+            # RowsPerStrip is what makes the file a real multi-strip TIFF.
+            # Without the tag the writer emits one strip holding the whole
+            # image, which lenient readers tolerate but AutoCAD's raster
+            # reader rejects outright.
+            height = dec.get(257)
+            rps = dec.get(278)
+            if 278 not in dec:
+                print("  FAIL: missing RowsPerStrip (AutoCAD rejects the file as a raster)")
+                rc=1
+            elif isinstance(height, int) and isinstance(rps, int) and rps > 0:
+                expected = -(-height // rps)
+                offs = dec.get(273)
+                counts = dec.get(279)
+                offs_n = len(offs) if isinstance(offs, list) else 1
+                counts_n = len(counts) if isinstance(counts, list) else 1
+                if offs_n != counts_n:
+                    print(f"  FAIL: StripOffsets ({offs_n}) and StripByteCounts ({counts_n}) disagree")
+                    rc=1
+                if offs_n != expected:
+                    print(f"  FAIL: {offs_n} strip(s) but RowsPerStrip {rps} over {height} rows needs {expected}")
+                    rc=1
             page += 1
             off = next_off
         print(f"pages={page}")

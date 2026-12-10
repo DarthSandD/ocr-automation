@@ -36,8 +36,22 @@ public sealed class TiffExportOptions
     /// </summary>
     public bool MultiPage { get; init; }
 
-    /// <summary>Luminance cut for <see cref="TiffColorMode.Bilevel"/>, 0-255.</summary>
-    public int BilevelThreshold { get; init; } = 128;
+    /// <summary>
+    /// Luminance cut for <see cref="TiffColorMode.Bilevel"/>, 0-255. A pixel
+    /// darker than this becomes black. 160 (not the 128 midpoint) because CAD
+    /// drawings rendered from a raster PDF have thin, anti-aliased dimension
+    /// text: at 128 the grey edge pixels drop out and small numbers turn to
+    /// speckles, while 160 keeps them solid without filling small counters.
+    /// </summary>
+    public int BilevelThreshold { get; init; } = 160;
+
+    /// <summary>
+    /// Rows per strip. 256 keeps strips small and, more importantly, makes the
+    /// file multi-strip: without an explicit RowsPerStrip tag the writer emits
+    /// one strip holding the whole image, which lenient readers tolerate but
+    /// AutoCAD's raster reader rejects outright.
+    /// </summary>
+    public int RowsPerStrip { get; init; } = 256;
 }
 
 public interface ITiffExportService
@@ -120,6 +134,13 @@ public sealed class TiffExportService : ITiffExportService
         tiff.SetField(TiffTag.YRESOLUTION, (float)dpi);
         tiff.SetField(TiffTag.RESOLUTIONUNIT, ResUnit.INCH);
         tiff.SetField(TiffTag.ORIENTATION, Orientation.TOPLEFT);
+
+        // RowsPerStrip must be written explicitly. LibTiff defaults it to
+        // "all rows in one strip" when unset, and the tag is then absent from
+        // the file; AutoCAD refuses such a file as a raster. 256 rows keeps
+        // each strip small and gives a real multi-strip file.
+        var rowsPerStrip = options.RowsPerStrip <= 0 ? 256 : Math.Min(options.RowsPerStrip, height);
+        tiff.SetField(TiffTag.ROWSPERSTRIP, rowsPerStrip);
 
         switch (options.Mode)
         {

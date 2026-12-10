@@ -31,6 +31,16 @@ public partial class App : Application
             MessageBox.Show($"Warning: Could not extract Tesseract data: {ex.Message}\nThe application will continue but OCR may not work.", "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
+        // Theme first, so the window opens in the saved mode (or the
+        // --dark / --light launch flag, which wins for this launch only
+        // and does not rewrite the saved choice).
+        var dark = e.Args.Any(a => string.Equals(a, "--dark", StringComparison.OrdinalIgnoreCase))
+            ? true
+            : e.Args.Any(a => string.Equals(a, "--light", StringComparison.OrdinalIgnoreCase))
+                ? false
+                : ThemeManager.LoadSavedChoice();
+        ThemeManager.Apply(dark, save: false);
+
         // Setup DI
         var services = new ServiceCollection();
 

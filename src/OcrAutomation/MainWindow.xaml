@@ -4,151 +4,287 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:OcrAutomation"
+        xmlns:ap="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
         mc:Ignorable="d"
-        Title="OCR Automation" Height="800" Width="1400"
+        Title="OCR Automation" Height="880" Width="1440"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource BgBrush}">
-    <Grid Margin="16,12,16,12">
+        Background="{DynamicResource BgBrush}">
+    <!-- One orchestrated motion moment: the window fades in on load. -->
+    <Window.Triggers>
+        <EventTrigger RoutedEvent="Window.Loaded">
+            <BeginStoryboard>
+                <Storyboard>
+                    <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0.0" To="1.0" Duration="0:0:0.3"/>
+                </Storyboard>
+            </BeginStoryboard>
+        </EventTrigger>
+    </Window.Triggers>
+    <Grid Margin="20,16,20,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <RowDefinition Height="150"/>
+            <RowDefinition Height="190"/>
         </Grid.RowDefinitions>
 
-        <!-- Header -->
-        <Grid Grid.Row="0" Margin="0,0,0,10">
+        <!-- Header: scan mark, title and subtitle on the left; a live
+             status dot (green ready, amber working) and status pill on
+             the right. Confidence moved into the Text pane, next to the
+             text it describes. -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="⚙" FontSize="22" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBlock Text="OCR AUTOMATION" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <Border Background="{StaticResource Surface2Brush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
-                    <TextBlock Text="v2.4.0" FontSize="11" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold"/>
+                <Border Width="36" Height="36" CornerRadius="10" Background="{DynamicResource AccentBrush}" Margin="0,0,12,0">
+                    <Path Data="M7,11 L7,7 L11,7 M21,7 L25,7 L25,11 M25,21 L25,25 L21,25 M11,25 L7,25 L7,21"
+                          Stroke="{DynamicResource WhiteBrush}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          Width="32" Height="32" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Confidence, StringFormat='{}{0:P0}'}" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,0"
-                           Foreground="{Binding Confidence, Converter={StaticResource ConfidenceToColorConverter}}"
-                           Visibility="{Binding HasConfidence, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                <Border Background="{StaticResource Surface2Brush}" CornerRadius="10" Padding="10,4">
-                    <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{StaticResource MutedBrush}" FontStyle="Italic"/>
-                </Border>
-            </StackPanel>
-        </Grid>
-
-        <!-- Command bar -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
-            <Button Content="Snip &amp; Extract Text" Command="{Binding SnipAndExtractCommand}" Style="{StaticResource BtnPrimary}"
-                    ToolTip="Select a screen region like Snipping Tool. OCR runs immediately and the text is copied to the clipboard."/>
-            <Button Content="Paste Image" Command="{Binding ExtractFromClipboardCommand}" Style="{StaticResource BtnPrimary}"
-                    ToolTip="Read an image from the clipboard (Win+Shift+S, then paste here) and extract its text."/>
-            <Button Content="Copy Text" Command="{Binding CopyToClipboardCommand}" Style="{StaticResource BtnGhost}"/>
-            <CheckBox Content="Auto OCR" IsChecked="{Binding AutoOcrOnCapture, Mode=TwoWay}" VerticalAlignment="Center" Margin="10,0,0,0"
-                      ToolTip="When on, any capture or import runs OCR automatically and copies text to the clipboard."/>
-        </StackPanel>
-
-        <!-- Secondary tools -->
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,10">
-            <TextBlock Text="More" Foreground="{StaticResource MutedBrush}" FontSize="11"
-                       VerticalAlignment="Center" Margin="0,0,10,0"/>
-            <Button Content="Capture Window" Command="{Binding CaptureWindowCommand}" Style="{StaticResource BtnGhost}"/>
-            <Button Content="Import File" Command="{Binding ImportFileCommand}" Style="{StaticResource BtnGhost}"/>
-            <Button Content="Refresh Windows" Command="{Binding RefreshWindowsCommand}" Style="{StaticResource BtnGhost}"/>
-            <Button Content="Run OCR" Command="{Binding RunOcrCommand}" Style="{StaticResource BtnGhost}"/>
-            <Button Content="To Rows" Command="{Binding ArrangeRowsCommand}" Style="{StaticResource BtnGhost}"/>
-            <Button Content="Save PNG" Command="{Binding SaveRasterCommand}" Style="{StaticResource BtnGhost}"/>
-            <Button Content="Automate" Command="{Binding RunAutomationCommand}" Style="{StaticResource BtnGhost}"/>
-            <Button Content="Undo" Command="{Binding UndoCommand}" Style="{StaticResource BtnGhost}"/>
-        </StackPanel>
-
-        <!-- Selectors -->
-        <Grid Grid.Row="3" Margin="0,0,0,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center">
-                <TextBlock Text="Engine" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <ComboBox ItemsSource="{Binding OcrEngineOptions}" SelectedItem="{Binding SelectedOcrEngine, Mode=TwoWay}" Width="180" Style="{StaticResource DarkCombo}"/>
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="Target" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <ComboBox ItemsSource="{Binding AvailableWindows}" SelectedItem="{Binding SelectedWindow}"
-                          DisplayMemberPath="Title" MinWidth="220" MaxWidth="420" Style="{StaticResource DarkCombo}"/>
-                <TextBlock Text="DPI" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="12,0,8,0"/>
-                <ComboBox ItemsSource="{Binding RenderDpiOptions}" SelectedItem="{Binding SelectedRenderDpi, Mode=TwoWay}" Width="90" Style="{StaticResource DarkCombo}"/>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
-                            Visibility="{Binding HasPdf, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <Button Content="‹" Command="{Binding PdfPrevCommand}" Style="{StaticResource BtnGhost}" Padding="10,2" FontSize="14"/>
-                    <TextBlock Text="{Binding PdfPageInfo}" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="8,0,8,0"/>
-                    <Button Content="›" Command="{Binding PdfNextCommand}" Style="{StaticResource BtnGhost}" Padding="10,2" FontSize="14"/>
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="OCR Automation" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Border Background="{DynamicResource Surface2Brush}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                            <TextBlock Text="v2.7.0" FontSize="11" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="Capture, read, export to CAD" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
                 </StackPanel>
             </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- Dark mode toggle: flips the whole window between the light
+                     Apple theme and the dark theme, no restart, and the
+                     choice is remembered for the next launch. -->
+                <Button Content="{Binding ThemeToggleLabel}" Command="{Binding ToggleThemeCommand}"
+                        Style="{StaticResource BtnGhost}" Padding="10,4" Margin="0,0,12,0"
+                        ap:AutomationProperties.Name="Dark mode"
+                        ToolTip="Switch between light and dark mode. Your choice is remembered."/>
+                <Ellipse Width="8" Height="8" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" Margin="0,0,8,0"
+                         Visibility="{Binding IsBusy, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                <Ellipse Width="8" Height="8" Fill="{DynamicResource AmberBrush}" VerticalAlignment="Center" Margin="0,0,8,0"
+                         Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                <Border Background="{DynamicResource Surface2Brush}" CornerRadius="10" Padding="10,4">
+                    <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{DynamicResource MutedBrush}" FontStyle="Italic"/>
+                </Border>
+            </StackPanel>
         </Grid>
 
-        <!-- Export bar: everything that turns a capture into a CAD raster -->
-        <Border Grid.Row="4" Style="{StaticResource ExportBar}" Margin="0,0,0,10">
+        <!-- 3-step bar: one main button per step, left to right.
+             Step 1 captures, step 2 reads the text, step 3 exports to CAD.
+             Everything else lives under More, one click away. -->
+        <Border Grid.Row="1" Style="{StaticResource ExportBar}" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0" Text="CAD RASTER" Style="{StaticResource CardTitle}"
-                           Margin="0,0,14,0" VerticalAlignment="Center"/>
+                <!-- A step circle turns green with a check once its step is
+                     done, so the rail shows progress at a glance. -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,24,0" VerticalAlignment="Center">
+                    <Border Width="22" Height="22" Margin="0,0,8,0">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource StepNumber}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasCapturedImage}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource OkBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <TextBlock Text="1" Foreground="{DynamicResource WhiteBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasCapturedImage, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                            <TextBlock Text="✓" Foreground="{DynamicResource WhiteBrush}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasCapturedImage, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                        </Grid>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="Capture" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
+                        <Button Content="Snip &amp; Extract Text" Command="{Binding SnipAndExtractCommand}" Style="{StaticResource BtnPrimary}"
+                                ToolTip="Select a screen region like Snipping Tool. OCR runs immediately and the text is copied to the clipboard."/>
+                    </StackPanel>
+                </StackPanel>
 
-                <ComboBox Grid.Column="1" Width="230" Style="{StaticResource DarkCombo}"
-                          ItemsSource="{Binding TiffModeOptions}"
-                          SelectedIndex="{Binding SelectedTiffModeIndex, Mode=TwoWay}"
-                          ToolTip="Pixel format written into the TIFF. Grayscale 8-bit with LZW is the most reliable for AutoCAD IMAGEATTACH."/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0">
+                    <Border Width="20" Height="2" Background="{DynamicResource BorderBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="›" FontSize="20" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                </StackPanel>
 
-                <ComboBox Grid.Column="2" Width="96" Margin="8,0,0,0" Style="{StaticResource DarkCombo}"
-                          ItemsSource="{Binding TiffDpiOptions}"
-                          SelectedItem="{Binding SelectedTiffDpi, Mode=TwoWay}"
-                          ToolTip="Resolution tag written into the file, so the image inserts at true scale."/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,24,0" VerticalAlignment="Center">
+                    <Border Width="22" Height="22" Margin="0,0,8,0">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource StepNumber}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasOcrText}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource OkBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <TextBlock Text="2" Foreground="{DynamicResource WhiteBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasOcrText, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                            <TextBlock Text="✓" Foreground="{DynamicResource WhiteBrush}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasOcrText, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                        </Grid>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="Read" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
+                        <Button Content="Run OCR" Command="{Binding RunOcrCommand}" Style="{StaticResource BtnPrimary}" IsEnabled="{Binding HasCapturedImage}"
+                                ToolTip="Read the text in the current capture and copy it to the clipboard."/>
+                    </StackPanel>
+                </StackPanel>
 
-                <CheckBox Grid.Column="3" Margin="14,0,0,0" VerticalAlignment="Center"
-                          IsChecked="{Binding TiffMultiPage, Mode=TwoWay}"
-                          IsEnabled="{Binding CanExportMultiPage}"
-                          Foreground="{StaticResource TextBrush}"
-                          Content="All pages"
-                          ToolTip="Write every PDF page. Each page becomes its own file so it can be attached to a separate drawing layer."/>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0">
+                    <Border Width="20" Height="2" Background="{DynamicResource BorderBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="›" FontSize="20" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                </StackPanel>
 
-                <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="14,0,0,0">
-                    <Button Content="Export TIFF" Command="{Binding ExportTiffCommand}" Style="{StaticResource BtnAccent}"
-                            ToolTip="Write the current capture/image/PDF page as a TIFF AutoCAD can attach with IMAGEATTACH."/>
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="0,0,24,0" VerticalAlignment="Center">
+                    <Border Width="22" Height="22" Margin="0,0,8,0">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource StepNumber}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasExported}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource OkBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <TextBlock Text="3" Foreground="{DynamicResource WhiteBrush}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasExported, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                            <TextBlock Text="✓" Foreground="{DynamicResource WhiteBrush}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Visibility="{Binding HasExported, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                        </Grid>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="Export to CAD" Style="{StaticResource CardTitle}" Margin="0,0,0,4"/>
+                        <Button Content="Export TIFF" Command="{Binding ExportTiffCommand}" Style="{StaticResource BtnAccent}" IsEnabled="{Binding HasCapturedImage}"
+                                ToolTip="Write the current capture/image/PDF page as a TIFF AutoCAD can attach with IMAGEATTACH."/>
+                    </StackPanel>
+                </StackPanel>
+
+                <Button Grid.Column="5" Content="More" Command="{Binding ToggleMoreCommand}" Style="{StaticResource BtnGhost}"
+                        VerticalAlignment="Bottom"
+                        ToolTip="Show the other capture, tool, and export options."/>
+            </Grid>
+        </Border>
+
+        <!-- More: every secondary tool and setting, hidden until asked for.
+             It fades in when opened, so the panel does not just pop. -->
+        <Border Grid.Row="2" Margin="0,0,0,10">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsMoreExpanded}" Value="True">
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.15"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button Content="Paste Image" Command="{Binding ExtractFromClipboardCommand}" Style="{StaticResource BtnGhost}"
+                            ToolTip="Read an image from the clipboard (Win+Shift+S, then paste here) and extract its text."/>
+                    <Button Content="Capture Window" Command="{Binding CaptureWindowCommand}" Style="{StaticResource BtnGhost}"/>
+                    <Button Content="Import File" Command="{Binding ImportFileCommand}" Style="{StaticResource BtnGhost}"/>
+                    <Button Content="Refresh Windows" Command="{Binding RefreshWindowsCommand}" Style="{StaticResource BtnGhost}"/>
+                    <Button Content="Copy Text" Command="{Binding CopyToClipboardCommand}" Style="{StaticResource BtnGhost}"/>
+                    <CheckBox Content="Auto OCR" IsChecked="{Binding AutoOcrOnCapture, Mode=TwoWay}" VerticalAlignment="Center" Margin="10,0,0,0"
+                              ToolTip="When on, any capture or import runs OCR automatically and copies text to the clipboard."/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button Content="To Rows" Command="{Binding ArrangeRowsCommand}" Style="{StaticResource BtnGhost}"/>
+                    <Button Content="Save PNG" Command="{Binding SaveRasterCommand}" Style="{StaticResource BtnGhost}"/>
+                    <Button Content="Automate" Command="{Binding RunAutomationCommand}" Style="{StaticResource BtnGhost}"/>
+                    <Button Content="Undo" Command="{Binding UndoCommand}" Style="{StaticResource BtnGhost}"/>
                     <Button Content="Export SVG" Command="{Binding ExportVectorCommand}" CommandParameter="svg"
                             Style="{StaticResource BtnGhost}" Margin="8,0,0,0"
                             ToolTip="Trace the capture into vector paths as SVG."/>
                     <Button Content="Export DXF" Command="{Binding ExportVectorCommand}" CommandParameter="dxf"
-                            Style="{StaticResource BtnGhost}" Margin="8,0,0,0"
+                            Style="{StaticResource BtnGhost}"
                             ToolTip="Trace the capture into AutoCAD R12 DXF polylines for CAD editing."/>
                 </StackPanel>
-
-                <TextBlock Grid.Column="5" Margin="14,0,0,0" VerticalAlignment="Center"
-                           Foreground="{StaticResource MutedBrush}" FontSize="11"
-                           TextTrimming="CharacterEllipsis"
-                           Text="TIFF 6.0 · AutoCAD / MicroStation / Civil 3D · SVG · DXF R12"
-                           HorizontalAlignment="Right"/>
-            </Grid>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center">
+                        <TextBlock Text="Engine" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox ItemsSource="{Binding OcrEngineOptions}" SelectedItem="{Binding SelectedOcrEngine, Mode=TwoWay}" Width="180" Style="{StaticResource DarkCombo}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Target" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <ComboBox ItemsSource="{Binding AvailableWindows}" SelectedItem="{Binding SelectedWindow}"
+                                  DisplayMemberPath="Title" MinWidth="220" MaxWidth="420" Style="{StaticResource DarkCombo}"/>
+                        <TextBlock Text="DPI" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="12,0,8,0"/>
+                        <ComboBox ItemsSource="{Binding RenderDpiOptions}" SelectedItem="{Binding SelectedRenderDpi, Mode=TwoWay}" Width="90" Style="{StaticResource DarkCombo}"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
+                                    Visibility="{Binding HasPdf, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Button Content="‹" Command="{Binding PdfPrevCommand}" Style="{StaticResource BtnGhost}" Padding="10,2" FontSize="14"/>
+                            <TextBlock Text="{Binding PdfPageInfo}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="8,0,8,0"/>
+                            <Button Content="›" Command="{Binding PdfNextCommand}" Style="{StaticResource BtnGhost}" Padding="10,2" FontSize="14"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="CAD raster" Style="{StaticResource CardTitle}"
+                               Margin="0,0,14,0" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Column="1" Width="230" Style="{StaticResource DarkCombo}"
+                              ItemsSource="{Binding TiffModeOptions}"
+                              SelectedIndex="{Binding SelectedTiffModeIndex, Mode=TwoWay}"
+                              ToolTip="Pixel format written into the TIFF. Grayscale 8-bit with LZW is the most reliable for AutoCAD IMAGEATTACH."/>
+                    <ComboBox Grid.Column="2" Width="96" Margin="8,0,0,0" Style="{StaticResource DarkCombo}"
+                              ItemsSource="{Binding TiffDpiOptions}"
+                              SelectedItem="{Binding SelectedTiffDpi, Mode=TwoWay}"
+                              ToolTip="Resolution tag written into the file, so the image inserts at true scale."/>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <CheckBox Margin="14,0,0,0" VerticalAlignment="Center"
+                                  IsChecked="{Binding TiffMultiPage, Mode=TwoWay}"
+                                  IsEnabled="{Binding CanExportMultiPage}"
+                                  Foreground="{DynamicResource TextBrush}"
+                                  Content="All pages"
+                                  ToolTip="Write every PDF page. Each page becomes its own file so it can be attached to a separate drawing layer."/>
+                        <TextBlock Margin="14,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                   Text="TIFF 6.0 · AutoCAD / MicroStation / Civil 3D · SVG · DXF R12"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
         </Border>
 
-        <!-- Main cards -->
-        <Grid Grid.Row="5" Margin="0,0,0,10">
+        <!-- Main cards: capture is the widest pane so the preview fills it.
+             Rules is Auto width and hides itself when no rules are loaded,
+             so Capture and Text expand into its space instead of leaving
+             an empty third column. -->
+        <Grid Grid.Row="3" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.6*"/>
                 <ColumnDefinition Width="1*"/>
-                <ColumnDefinition Width="1*"/>
-                <ColumnDefinition Width="1*"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,6,0">
@@ -156,11 +292,34 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="CAPTURE" Style="{StaticResource CardTitle}"/>
-                    <Border Grid.Row="1" Background="#0B1220" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-                        <Image Source="{Binding CapturedImage}" Stretch="Uniform" Margin="4"/>
+                    <TextBlock Grid.Row="0" Text="Capture" Style="{StaticResource CardTitle}"/>
+                    <!-- Grey well with the capture on a white sheet, so the
+                         image reads as a document, not a hole in the page. -->
+                    <Border Grid.Row="1" Background="{DynamicResource Surface2Brush}" CornerRadius="10" Padding="12">
+                        <Grid>
+                            <Border Background="{DynamicResource WhiteBrush}" CornerRadius="6" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                    Visibility="{Binding HasCapturedImage, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="10" ShadowDepth="1" Direction="270" Opacity="0.12" Color="Black"/>
+                                </Border.Effect>
+                                <Image Source="{Binding CapturedImage}" Stretch="Uniform" Margin="8"/>
+                            </Border>
+                            <TextBlock Text="No capture yet. Press Snip &amp; Extract Text to capture a region."
+                                       Style="{StaticResource EmptyHint}"
+                                       Visibility="{Binding HasCapturedImage, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                        </Grid>
                     </Border>
+                    <TextBlock Grid.Row="2" Margin="0,8,0,0" FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                               Visibility="{Binding HasCapturedImage, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock.Text>
+                            <MultiBinding StringFormat="{}{0} × {1} px">
+                                <Binding Path="CapturedImage.PixelWidth"/>
+                                <Binding Path="CapturedImage.PixelHeight"/>
+                            </MultiBinding>
+                        </TextBlock.Text>
+                    </TextBlock>
                 </Grid>
             </Border>
 
@@ -169,24 +328,38 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="False">
-                        <TextBlock Text="TEXT — EXTRACTED, READY TO PASTE" Style="{StaticResource CardTitle}" DockPanel.Dock="Left" Margin="0,0,0,0"/>
-                        <Button Content="📋 Copy" Command="{Binding CopyToClipboardCommand}" Style="{StaticResource BtnGhost}" DockPanel.Dock="Right" Padding="8,2" FontSize="12" Margin="0,0,0,0"/>
+                        <TextBlock Text="Text" Style="{StaticResource CardTitle}" DockPanel.Dock="Left" Margin="0,0,0,0"/>
+                        <Button Content="Copy" Command="{Binding CopyToClipboardCommand}" Style="{StaticResource BtnGhost}" DockPanel.Dock="Right" Padding="8,2" FontSize="12" Margin="0,0,0,0"/>
+                        <Border DockPanel.Dock="Right" Background="{DynamicResource Surface2Brush}" CornerRadius="10" Padding="8,2" Margin="0,0,8,0"
+                                Visibility="{Binding HasConfidence, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <TextBlock Text="{Binding Confidence, StringFormat='{}{0:P0} confidence'}" FontSize="11" Foreground="{DynamicResource OkBrush}" FontWeight="SemiBold"/>
+                        </Border>
                     </DockPanel>
-                    <TextBox Grid.Row="1" Text="{Binding OcrText, Mode=OneWay}" IsReadOnly="True"
-                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Style="{StaticResource DarkText}" BorderThickness="0" Background="Transparent"/>
+                    <Grid Grid.Row="1">
+                        <TextBox Text="{Binding OcrText, Mode=OneWay}" IsReadOnly="True"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Style="{StaticResource DarkText}" BorderThickness="0" Background="Transparent"/>
+                        <TextBlock Text="No text yet. Capture something first, then press Run OCR."
+                                   Style="{StaticResource EmptyHint}"
+                                   Visibility="{Binding HasOcrText, Converter={StaticResource InverseBoolToVisibilityConverter}}"/>
+                    </Grid>
+                    <TextBlock Grid.Row="2" Margin="0,8,0,0" FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                               Text="{Binding OcrWordCount, StringFormat='{}{0} words'}"
+                               Visibility="{Binding HasOcrText, Converter={StaticResource BoolToVisibilityConverter}}"/>
                 </Grid>
             </Border>
 
-            <Border Grid.Column="2" Style="{StaticResource Card}" Margin="6,0,0,0">
+            <Border Grid.Column="2" Style="{StaticResource Card}" Margin="6,0,0,0" Width="330"
+                    Visibility="{Binding HasMappingRules, Converter={StaticResource BoolToVisibilityConverter}}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Text="RULES" Style="{StaticResource CardTitle}"/>
+                    <TextBlock Grid.Row="0" Text="Rules" Style="{StaticResource CardTitle}"/>
                     <DataGrid Grid.Row="1" ItemsSource="{Binding MappingRules}" Style="{StaticResource DarkGrid}" Margin="0,0,0,8">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled}" Width="45"/>
@@ -203,13 +376,16 @@
         </Grid>
 
         <!-- Log -->
-        <Border Grid.Row="6" Style="{StaticResource Card}">
+        <Border Grid.Row="4" Style="{StaticResource Card}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="LOG" Style="{StaticResource CardTitle}"/>
+                <DockPanel Grid.Row="0" LastChildFill="False">
+                    <TextBlock Text="Log" Style="{StaticResource CardTitle}" DockPanel.Dock="Left" Margin="0,0,0,0"/>
+                    <TextBlock Text="{Binding LogEntries.Count, StringFormat='{}{0} entries'}" FontSize="11" Foreground="{DynamicResource MutedBrush}" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+                </DockPanel>
                 <ListBox Grid.Row="1" ItemsSource="{Binding LogEntries}" Style="{StaticResource DarkList}" BorderThickness="0" Background="Transparent"
                          ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
             </Grid>

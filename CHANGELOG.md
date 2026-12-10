@@ -1,5 +1,34 @@
 # Changelog
 
+## v2.7.0 (2026-12-09)
+
+Dark mode toggle, from Darren's review of the v2.6.0 screenshot ("too plain white, add also the dark mode toggle").
+
+- **Dark mode toggle in the header**: a Dark/Light button next to the status pill switches the whole window between the light Apple theme and a dark theme (dark canvas #1C1C1E, dark cards #2C2C2E, blue accent #0A84FF), with no restart. The capture sheet stays white in both modes, so the document still reads as a document.
+- **Choice remembered**: the theme is saved to %LocalAppData%\OcrAutomation\settings.json and reapplied on launch. `--dark` / `--light` flags override it for one launch without rewriting the saved choice.
+- **How it works**: the theme is split into two palette dictionaries (LightTheme.xaml, DarkTheme.xaml, same keys) plus one shared styles file (ThemeStyles.xaml); every brush reference is a DynamicResource, so swapping the merged palette dictionary repaints the live window.
+- **Smoke proves the toggle live**: the UIA smoke script clicks the toggle in the running app, so the final screenshot shows the dark theme with OCR and exports still green.
+
+## v2.6.0 (2026-12-09)
+
+Richer, smoother UI on the same light Apple base, from Darren's review of the v2.5.0 screenshot ("just lacks elements, make it more rich in visual and smooth").
+
+- **Step rail with done states**: the 3-step bar now lifts off the canvas with a soft shadow, steps are joined by a track line and chevron, and each circle turns green with a check once its step is done (captured, read, exported). Run OCR and Export TIFF stay disabled until a capture exists, so the rail reads as a real sequence.
+- **Header with a scan mark**: blue rounded square with a scan-frame glyph, title plus the subtitle "Capture, read, export to CAD", and a live status dot next to the status pill (green ready, amber working).
+- **Live captions, all real data**: Capture shows its pixel size, Text shows a confidence chip ("91% confidence") and a word-count footer, Log shows its entry count. Confidence moved out of the header into the Text pane, next to the text it describes.
+- **Capture as a sheet**: the image sits on a white sheet with a soft shadow inside a grey well, so it reads as a document instead of a hole in the page.
+- **Smooth**: the window fades in on load, and the More panel fades in when opened.
+
+## v2.5.0 (2026-12-09)
+
+Apple-style UI refresh, and the three fixes from Darren's review of the v2.4.0 screenshot.
+
+- **Apple design**: light theme throughout, light grey canvas (#F5F5F7), white cards, system blue (#0071E3) accent, 14px card corners, Segoe UI Variable, sentence-case labels, numbered step circles in the 3-step bar. The old navy/amber dark theme is gone.
+- **Bigger capture preview**: the Capture pane is now 1.6x the Text pane, and its inner background is white instead of black, so the capture fills the pane instead of sitting small in a black box.
+- **Rules pane hides when empty**: it collapses and Capture/Text expand into its space. Root cause also fixed, in two parts: `sample_mappings.json` is now bundled in the published build (it never was), and the loader now deserialises case-insensitively. The file is camelCase (`rules`, `name`, `type`, `value`) while the model is PascalCase, and the default case-sensitive setting silently loaded 0 rules on every build. The sample file's `actionType`/`actionValue` fields are renamed to the `type`/`value` the code and README actually use. A new unit test loads the real sample file and asserts 7 rules.
+- **Taller log**: 190px instead of 150px, in a taller 880px window, so log lines are no longer cut off at the bottom.
+- **Empty states**: Capture and Text panes now say what to do next ("No capture yet...", "No text yet...") instead of showing blank boxes.
+
 ## v2.4.0 (2026-12-04)
 
 Snip-to-text workflow and raster-to-vector export.
