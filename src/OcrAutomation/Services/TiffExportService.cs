@@ -36,8 +36,14 @@ public sealed class TiffExportOptions
     /// </summary>
     public bool MultiPage { get; init; }
 
-    /// <summary>Luminance cut for <see cref="TiffColorMode.Bilevel"/>, 0-255.</summary>
-    public int BilevelThreshold { get; init; } = 128;
+    /// <summary>
+    /// Luminance cut for <see cref="TiffColorMode.Bilevel"/>, 0-255. A pixel
+    /// darker than this becomes black. 160 (not the 128 midpoint) because CAD
+    /// drawings rendered from a raster PDF have thin, anti-aliased dimension
+    /// text: at 128 the grey edge pixels drop out and small numbers turn to
+    /// speckles, while 160 keeps them solid without filling small counters.
+    /// </summary>
+    public int BilevelThreshold { get; init; } = 160;
 
     /// <summary>
     /// Rows per strip. 256 keeps strips small and, more importantly, makes the
