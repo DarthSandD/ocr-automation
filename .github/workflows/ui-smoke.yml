@@ -207,7 +207,10 @@ jobs:
   # PDF to TIFF on a real CAD drawing. Same shape as the smoke job, but the
   # input is a PDF imported through the file dialog, not the built-in
   # bitmap. Runs the same build artifact; the drawing URL is an input so
-  # any drawing can be tested without editing the workflow.
+  # any drawing can be tested without editing the workflow. The UIA script
+  # exports twice: grayscale LZW, then B&W 1-bit CCITT G4 through the mode
+  # picker, because the G4 file is the one AutoCAD reads as a raster. Both
+  # TIFFs are tag-inspected below.
   pdf-tiff:
     name: PDF to TIFF
     runs-on: windows-latest
@@ -341,6 +344,11 @@ jobs:
           foreach ($t in $tiffs | Select-Object -First 3) { Copy-Item $t.FullName pdf-test/tiffs/ }
           $files = @(Get-ChildItem pdf-test/tiffs -Filter *.tif | Select-Object -ExpandProperty FullName)
           if ($files.Count -eq 0) { Write-Warning "no tiff copied"; exit 0 }
+          # The B&W export is the point of the second half of the test: if no
+          # *_bw.tif was produced, the picker path failed even if the
+          # grayscale export passed, so fail here rather than silently
+          # inspecting only the grayscale file.
+          if (-not (Get-ChildItem pdf-test/tiffs -Filter *_bw.tif)) { throw "no *_bw.tif found: the B&W mode-picker export did not produce a file" }
           & python tools/inspect_tiff.py @files *>&1 | Tee-Object -FilePath pdf-test/inspect.log
           if ($LASTEXITCODE -ne 0) { throw "inspect_tiff reported FAIL" }
           # The DXF is written to the same output folder; copy the newest one
