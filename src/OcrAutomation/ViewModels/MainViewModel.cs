@@ -1028,7 +1028,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// Appends lines from an extra OCR pass that the main text does not already
     /// have, skipping pure-punctuation noise. The rotated pass reads vertical
-    /// dimension text; the main pass reads the rest. Rotated merges ask for at
+    /// dimension text; the main pass reads the rest. Lines are compared by a
+    /// normalised key (lowercase, punctuation stripped, single-character
+    /// tokens dropped), so a second pass's slightly different reading of the
+    /// same line (different OCR noise on subscripts and symbols) is recognised
+    /// as the duplicate it is instead of being appended as a near-copy. A
+    /// line whose normalised key is empty falls back to its exact text, so
+    /// short fragments keep the old behaviour. Rotated merges ask for at
     /// least two letters/digits per line, which drops the single-character
     /// fragments a rotated pass produces on an upright page without dropping
     /// any real dimension value (the shortest, "12", has two).
@@ -1041,14 +1047,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         foreach (var line in main.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
         {
             var t = line.Trim().Trim('\f');
-            if (t.Length > 0) seen.Add(t);
+            if (t.Length > 0) seen.Add(NormalisedLineKey(t));
         }
         var merged = new StringBuilder(main.TrimEnd());
         foreach (var line in extra.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
         {
             var t = line.Trim().Trim('\f');
             if (t.Length == 0) continue;
-            if (!seen.Add(t)) continue;
+            if (!seen.Add(NormalisedLineKey(t))) continue;
             var alnum = 0;
             foreach (var c in t) if (char.IsLetterOrDigit(c)) alnum++;
             if (alnum < minAlphanumeric) continue;
@@ -1056,6 +1062,32 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             merged.Append(t);
         }
         return merged.ToString();
+    }
+
+    /// <summary>
+    /// Dedup key for an OCR line: lowercase, punctuation replaced by spaces,
+    /// single-character tokens dropped (they are usually OCR noise on
+    /// subscripts and symbols). Returns the exact trimmed line when nothing
+    /// is left, so short fragments keep the old exact-match behaviour.
+    /// </summary>
+    private static string NormalisedLineKey(string line)
+    {
+        var words = new List<string>();
+        var token = new StringBuilder();
+        foreach (var c in line.ToLowerInvariant())
+        {
+            if (char.IsLetterOrDigit(c))
+            {
+                token.Append(c);
+            }
+            else if (token.Length > 0)
+            {
+                if (token.Length > 1) words.Add(token.ToString());
+                token.Clear();
+            }
+        }
+        if (token.Length > 1) words.Add(token.ToString());
+        return words.Count > 0 ? string.Join(" ", words) : line;
     }
 
     /// <summary>Counts whitespace-separated words (letter/digit runs) in OCR text.</summary>
