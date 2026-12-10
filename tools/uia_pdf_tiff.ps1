@@ -265,3 +265,101 @@ try {
   exit 4
 }
 Say "PDF_TIFF_OK"
+
+# Bilevel export through the real UI: pick "Black & white 1-bit (G4)" in the
+# CAD raster mode picker, then Export TIFF again. This is the format AutoCAD
+# reads as a raster (CCITT G4, MINISWHITE); the grayscale LZW file showed as
+# a black box in AutoCAD, so this path must be proven through the same UI a
+# user drives, not by a hand conversion.
+function Find-TiffModeCombo {
+  $combos = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+    (New-Object System.Windows.Automation.PropertyCondition(
+      [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+      [System.Windows.Automation.ControlType]::ComboBox)))
+  foreach ($c in $combos) {
+    try {
+      $sel = $c.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).GetSelection()
+      foreach ($s in $sel) {
+        if ($s.Current.Name -eq "Grayscale 8-bit (AutoCAD safe)") { return $c }
+      }
+    } catch {}
+  }
+  return $null
+}
+
+function Select-BwMode {
+  $combo = Find-TiffModeCombo
+  if (-not $combo) { Say "NO_TIFF_MODE_COMBO"; return $false }
+  # Pattern path: expand the picker, select the B&W item.
+  $expanded = $false
+  try {
+    $combo.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    $expanded = $true
+  } catch {
+    Say ("COMBO_EXPAND_FAIL:{0}" -f $_.Exception.Message)
+  }
+  if ($expanded) {
+    Start-Sleep -Seconds 1
+    $item = Find-In $win "Black & white 1-bit (G4)"
+    if (-not $item) {
+      # The WPF popup sometimes roots at the desktop, not under the window.
+      $root = [System.Windows.Automation.AutomationElement]::RootElement
+      $c = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::NameProperty, "Black & white 1-bit (G4)")
+      $item = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+    }
+    if ($item) {
+      try {
+        $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Say "BW_SELECTED"
+      } catch {
+        Say ("BW_SELECT_FAIL:{0}" -f $_.Exception.Message)
+      }
+    } else {
+      Say "NO_BW_ITEM"
+    }
+  }
+  # Verify: no picker should still be on grayscale. If the pattern path did
+  # not take, fall back to keyboard: focus the picker, Down Down Enter
+  # (Grayscale is index 0, B&W is index 2).
+  Start-Sleep -Seconds 1
+  if (Find-TiffModeCombo) {
+    Say "BW_KEYBOARD_FALLBACK"
+    Add-Type -AssemblyName System.Windows.Forms
+    try { $combo.SetFocus() } catch {}
+    Start-Sleep -Seconds 1
+    [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{DOWN}{ENTER}")
+    Start-Sleep -Seconds 1
+  }
+  if (Find-TiffModeCombo) { Say "BW_VERIFY_FAIL:picker still on grayscale"; return $false }
+  return $true
+}
+
+$bwBefore = @(Get-ChildItem $outDir -Filter *.tif -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+if (-not (Select-BwMode)) { Dump-Ui; exit 2 }
+$ok = (Try-Btn "Export TIFF") -and $ok
+$bwFile = $null
+for ($i = 0; $i -lt 15 -and -not $bwFile; $i++) {
+  Start-Sleep -Seconds 2
+  $cand = @(Get-ChildItem $outDir -Filter *_bw.tif -ErrorAction SilentlyContinue |
+    Where-Object { $bwBefore -notcontains $_.FullName } |
+    Sort-Object LastWriteTime -Descending)
+  if ($cand.Count -gt 0) { $bwFile = $cand[0] }
+}
+if (-not $bwFile) { Say "NO_NEW_BW_TIFF"; if (-not $ok) { exit 2 }; exit 3 }
+Say ("BW_TIFF:{0}" -f $bwFile.FullName)
+Say ("BW_SIZE:{0}" -f $bwFile.Length)
+try {
+  $img = [System.Drawing.Image]::FromFile($bwFile.FullName)
+  Say ("BW_GDI_OK:{0}x{1} {2}" -f $img.Width, $img.Height, $img.PixelFormat)
+  if ($img.PixelFormat -ne [System.Drawing.Imaging.PixelFormat]::Format1bppIndexed) {
+    Say ("BW_FORMAT_FAIL:expected Format1bppIndexed, got {0}" -f $img.PixelFormat)
+    $img.Dispose()
+    exit 4
+  }
+  $img.Dispose()
+} catch {
+  Say ("BW_GDI_FAIL:{0}" -f $_.Exception.Message)
+  exit 4
+}
+Say "PDF_TIFF_BW_OK"
