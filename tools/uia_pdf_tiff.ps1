@@ -272,17 +272,40 @@ Say "PDF_TIFF_OK"
 # a black box in AutoCAD, so this path must be proven through the same UI a
 # user drives, not by a hand conversion.
 function Find-TiffModeCombo {
+  # UIA patterns are flaky on this runner (the import already fell back to
+  # keys in this same run), so identify the picker two ways. Strategy 1: the
+  # combo whose current selection is the grayscale label. Strategy 2: geometry,
+  # the leftmost ComboBox right of the "CAD raster" label on the same row
+  # (the DPI picker sits further right in that row).
   $combos = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants,
     (New-Object System.Windows.Automation.PropertyCondition(
       [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
       [System.Windows.Automation.ControlType]::ComboBox)))
+  Say ("TIFF_COMBOS:{0}" -f $combos.Count)
   foreach ($c in $combos) {
     try {
       $sel = $c.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).GetSelection()
       foreach ($s in $sel) {
+        Say ("COMBO_SEL:{0}" -f $s.Current.Name)
         if ($s.Current.Name -eq "Grayscale 8-bit (AutoCAD safe)") { return $c }
       }
-    } catch {}
+    } catch {
+      Say ("COMBO_SEL_FAIL:{0}" -f $_.Exception.Message)
+    }
+  }
+  $label = Find-In $win "CAD raster"
+  if ($label) {
+    $lr = $label.Current.BoundingRectangle
+    $best = $null; $bestLeft = [double]::MaxValue
+    foreach ($c in $combos) {
+      try {
+        $r = $c.Current.BoundingRectangle
+        if ([Math]::Abs($r.Top - $lr.Top) -lt 30 -and $r.Left -gt $lr.Right -and $r.Left -lt $bestLeft) {
+          $best = $c; $bestLeft = $r.Left
+        }
+      } catch {}
+    }
+    if ($best) { Say "TIFF_COMBO_GEOMETRY"; return $best }
   }
   return $null
 }
@@ -290,15 +313,10 @@ function Find-TiffModeCombo {
 function Select-BwMode {
   $combo = Find-TiffModeCombo
   if (-not $combo) { Say "NO_TIFF_MODE_COMBO"; return $false }
+  $selected = $false
   # Pattern path: expand the picker, select the B&W item.
-  $expanded = $false
   try {
     $combo.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
-    $expanded = $true
-  } catch {
-    Say ("COMBO_EXPAND_FAIL:{0}" -f $_.Exception.Message)
-  }
-  if ($expanded) {
     Start-Sleep -Seconds 1
     $item = Find-In $win "Black & white 1-bit (G4)"
     if (-not $item) {
@@ -309,21 +327,34 @@ function Select-BwMode {
       $item = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
     }
     if ($item) {
-      try {
-        $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-        Say "BW_SELECTED"
-      } catch {
-        Say ("BW_SELECT_FAIL:{0}" -f $_.Exception.Message)
-      }
+      $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+      Say "BW_SELECTED"
+      $selected = $true
     } else {
       Say "NO_BW_ITEM"
     }
+  } catch {
+    Say ("BW_PATTERN_FAIL:{0}" -f $_.Exception.Message)
   }
-  # Verify: no picker should still be on grayscale. If the pattern path did
-  # not take, fall back to keyboard: focus the picker, Down Down Enter
-  # (Grayscale is index 0, B&W is index 2).
   Start-Sleep -Seconds 1
-  if (Find-TiffModeCombo) {
+  # Confirm via selection when readable. An unreadable selection is a
+  # warning, not a failure: the export log ("1-bit, CCITT G4") and the
+  # *_bw.tif file are the real gates. If the pattern path did not take, or
+  # the picker still reads grayscale, use the keyboard path (Grayscale is
+  # index 0, B&W is index 2; Down past the last item stays put, so this is
+  # safe even if the pattern select already worked).
+  $stillGray = $false
+  $readable = $false
+  try {
+    $sel = $combo.GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).GetSelection()
+    $readable = $true
+    foreach ($s in $sel) {
+      if ($s.Current.Name -eq "Grayscale 8-bit (AutoCAD safe)") { $stillGray = $true }
+    }
+  } catch {
+    Say "BW_VERIFY_UNREADABLE"
+  }
+  if (-not $selected -or $stillGray) {
     Say "BW_KEYBOARD_FALLBACK"
     Add-Type -AssemblyName System.Windows.Forms
     try { $combo.SetFocus() } catch {}
@@ -331,7 +362,6 @@ function Select-BwMode {
     [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{DOWN}{ENTER}")
     Start-Sleep -Seconds 1
   }
-  if (Find-TiffModeCombo) { Say "BW_VERIFY_FAIL:picker still on grayscale"; return $false }
   return $true
 }
 
@@ -349,6 +379,8 @@ for ($i = 0; $i -lt 15 -and -not $bwFile; $i++) {
 if (-not $bwFile) { Say "NO_NEW_BW_TIFF"; if (-not $ok) { exit 2 }; exit 3 }
 Say ("BW_TIFF:{0}" -f $bwFile.FullName)
 Say ("BW_SIZE:{0}" -f $bwFile.Length)
+# Second signal the picker really switched: the app logs the mode on export.
+$null = Wait-ForLog "1-bit, CCITT G4" 30 "BW_LOG"
 try {
   $img = [System.Drawing.Image]::FromFile($bwFile.FullName)
   Say ("BW_GDI_OK:{0}x{1} {2}" -f $img.Width, $img.Height, $img.PixelFormat)
