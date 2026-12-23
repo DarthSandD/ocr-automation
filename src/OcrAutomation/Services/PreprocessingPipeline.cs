@@ -195,6 +195,21 @@ public class PreprocessingPipeline : IPreprocessingPipeline
         return BitmapConverter.ToBitmap(mat);
     }
 
+    /// <summary>
+    /// Upscale + contrast + light median denoise, still anti-aliased.
+    /// Native OCR on noisy screenshots: kills speckle that merges words
+    /// without hard thresholding.
+    /// </summary>
+    public Bitmap DenoisedUpscale(Bitmap input)
+    {
+        using var up = UpscaleContrast(input);
+        using var mat = BitmapConverter.ToMat(up);
+        if (mat.Channels() > 1)
+            Cv2.CvtColor(mat, mat, ColorConversionCodes.BGR2GRAY);
+        Cv2.MedianBlur(mat, mat, 3);
+        return BitmapConverter.ToBitmap(mat);
+    }
+
     private double DetectSkewAngle(Mat image)
     {
         try

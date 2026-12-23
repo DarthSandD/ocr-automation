@@ -198,6 +198,7 @@ public class HardOcrEvidenceTests
             using var processed = pipeline.Process(bmp);
             using var upscaled = pipeline.UpscaleContrast(bmp);
             using var denoised = pipeline.DenoisedThreshold(bmp);
+            using var denUp = pipeline.DenoisedUpscale(bmp);
             denoised.Save(Path.Combine(dir, $"hard-{c.Name}-denoised.png"), System.Drawing.Imaging.ImageFormat.Png);
             upscaled.Save(Path.Combine(dir, $"hard-{c.Name}-upscaled.png"), System.Drawing.Imaging.ImageFormat.Png);
             processed.Save(Path.Combine(dir, $"hard-{c.Name}-preprocessed.png"), System.Drawing.Imaging.ImageFormat.Png);
@@ -207,11 +208,13 @@ public class HardOcrEvidenceTests
             variants["native-preprocessed"] = (await native.RecognizeAsync(processed)).Text;
             variants["native-upscaled"] = (await native.RecognizeAsync(upscaled)).Text;
             variants["native-denoised"] = (await native.RecognizeAsync(denoised)).Text;
+            variants["native-denoised-upscaled"] = (await native.RecognizeAsync(denUp)).Text;
             var mode = c.Sparse ? PageSegMode.SparseText : PageSegMode.Auto;
             variants["tesseract-raw"] = (await tesseract.RecognizeAsync(bmp, mode)).Text;
             variants["tesseract-preprocessed"] = (await tesseract.RecognizeAsync(processed, mode)).Text;
             variants["tesseract-upscaled"] = (await tesseract.RecognizeAsync(upscaled, mode)).Text;
             variants["tesseract-denoised"] = (await tesseract.RecognizeAsync(denoised, mode)).Text;
+            variants["tesseract-denoised-upscaled"] = (await tesseract.RecognizeAsync(denUp, mode)).Text;
             if (c.Sparse)
             {
                 variants["tesseract-raw-auto"] = (await tesseract.RecognizeAsync(bmp, PageSegMode.Auto)).Text;
