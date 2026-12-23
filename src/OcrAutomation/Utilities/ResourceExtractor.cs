@@ -22,7 +22,18 @@ public static class ResourceExtractor
     private static readonly string[] TessdataFiles =
         { "eng.traineddata", "ind.traineddata", "osd.traineddata" };
 
+    private static readonly object ExtractLock = new();
+
     public static void ExtractTessdata(string targetDirectory)
+    {
+        // Parallel first runs (tests, DI) must not race the same files.
+        lock (ExtractLock)
+        {
+            ExtractTessdataLocked(targetDirectory);
+        }
+    }
+
+    private static void ExtractTessdataLocked(string targetDirectory)
     {
         var assembly = Assembly.GetExecutingAssembly();
         Directory.CreateDirectory(targetDirectory);
