@@ -194,9 +194,9 @@ public class HardOcrEvidenceTests
         foreach (var c in Cases)
         {
             using var bmp = c.Render();
-            bmp.Save(Path.Combine(dir, $"hard-{c.Name}.png"), ImageFormat.Png);
+            bmp.Save(Path.Combine(dir, $"hard-{c.Name}.png"), System.Drawing.Imaging.ImageFormat.Png);
             using var processed = pipeline.Process(bmp);
-            processed.Save(Path.Combine(dir, $"hard-{c.Name}-preprocessed.png"), ImageFormat.Png);
+            processed.Save(Path.Combine(dir, $"hard-{c.Name}-preprocessed.png"), System.Drawing.Imaging.ImageFormat.Png);
 
             var variants = new Dictionary<string, string>();
             variants["native-raw"] = (await native.RecognizeAsync(bmp)).Text;
