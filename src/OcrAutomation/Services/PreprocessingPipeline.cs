@@ -210,6 +210,23 @@ public class PreprocessingPipeline : IPreprocessingPipeline
         return BitmapConverter.ToBitmap(mat);
     }
 
+    /// <summary>
+    /// Original scale, grayscale, median denoise, contrast stretch,
+    /// white padding. Some native-OCR word merges are upscale artefacts.
+    /// </summary>
+    public Bitmap DenoisedOriginal(Bitmap input)
+    {
+        using var mat = BitmapConverter.ToMat(input);
+        if (mat.Channels() > 1)
+            Cv2.CvtColor(mat, mat, ColorConversionCodes.BGR2GRAY);
+        Cv2.MedianBlur(mat, mat, 3);
+        Cv2.Normalize(mat, mat, 0, 255, NormTypes.MinMax);
+        using var padded = new Mat();
+        Cv2.CopyMakeBorder(mat, padded, 40, 40, 40, 40,
+            BorderTypes.Constant, Scalar.All(255));
+        return BitmapConverter.ToBitmap(padded);
+    }
+
     private double DetectSkewAngle(Mat image)
     {
         try
