@@ -196,14 +196,18 @@ public class HardOcrEvidenceTests
             using var bmp = c.Render();
             bmp.Save(Path.Combine(dir, $"hard-{c.Name}.png"), System.Drawing.Imaging.ImageFormat.Png);
             using var processed = pipeline.Process(bmp);
+            using var upscaled = pipeline.UpscaleContrast(bmp);
+            upscaled.Save(Path.Combine(dir, $"hard-{c.Name}-upscaled.png"), System.Drawing.Imaging.ImageFormat.Png);
             processed.Save(Path.Combine(dir, $"hard-{c.Name}-preprocessed.png"), System.Drawing.Imaging.ImageFormat.Png);
 
             var variants = new Dictionary<string, string>();
             variants["native-raw"] = (await native.RecognizeAsync(bmp)).Text;
             variants["native-preprocessed"] = (await native.RecognizeAsync(processed)).Text;
+            variants["native-upscaled"] = (await native.RecognizeAsync(upscaled)).Text;
             var mode = c.Sparse ? PageSegMode.SparseText : PageSegMode.Auto;
             variants["tesseract-raw"] = (await tesseract.RecognizeAsync(bmp, mode)).Text;
             variants["tesseract-preprocessed"] = (await tesseract.RecognizeAsync(processed, mode)).Text;
+            variants["tesseract-upscaled"] = (await tesseract.RecognizeAsync(upscaled, mode)).Text;
             if (c.Sparse)
             {
                 variants["tesseract-raw-auto"] = (await tesseract.RecognizeAsync(bmp, PageSegMode.Auto)).Text;

@@ -76,6 +76,8 @@ public class PreprocessingPipeline : IPreprocessingPipeline
 
             // Invert back so text is black on white for Tesseract
             Cv2.BitwiseNot(processed, processed);
+
+            RemoveSpeckle(processed);
         }
 
         // Step 4: Deskew (detect and correct text orientation). Only small
@@ -111,6 +113,61 @@ public class PreprocessingPipeline : IPreprocessingPipeline
         var result = BitmapConverter.ToBitmap(processed);
         if (ownsWorking) working.Dispose();
         return result;
+    }
+
+    /// <summary>
+    /// Remove tiny black connected components (scan/screenshot speckle)
+    /// from a black-on-white binary image. Component size scales with the
+    /// image so letter dots and punctuation survive.
+    /// </summary>
+    private static void RemoveSpeckle(Mat binary)
+    {
+        using var inverted = new Mat();
+        Cv2.BitwiseNot(binary, inverted);
+        using var labels = new Mat();
+        using var stats = new Mat();
+        using var centroids = new Mat();
+        int count = Cv2.ConnectedComponentsWithStats(inverted, labels, stats, centroids,
+            connectivity: PixelConnectivity.Connectivity8);
+        int minArea = Math.Max(10, binary.Width * binary.Height / 120000);
+        for (int i = 1; i < count; i++)
+        {
+            int area = stats.At<int>(i, (int)ConnectedComponentsTypes.Area);
+            int height = stats.At<int>(i, (int)ConnectedComponentsTypes.Height);
+            if (area < minArea && height < binary.Height / 40)
+            {
+                using var mask = new Mat();
+                Cv2.Compare(labels, new Scalar(i), mask, CmpTypes.EQ);
+                binary.SetTo(Scalar.All(255), mask);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Upscale + contrast stretch only, no thresholding. Native
+    /// Windows.Media.Ocr reads anti-aliased upscaled text better than
+    /// hard-thresholded text, especially small fonts and symbols.
+    /// </summary>
+    public Bitmap UpscaleContrast(Bitmap input)
+    {
+        double scale = Math.Clamp(1400.0 / Math.Max(1, input.Height), 1.0, 3.0);
+        int w = Math.Max(1, (int)(input.Width * scale));
+        int h = Math.Max(1, (int)(input.Height * scale));
+        using var scaled = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(scaled))
+        {
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(input, 0, 0, w, h);
+        }
+        using var mat = BitmapConverter.ToMat(scaled);
+        if (mat.Channels() > 1)
+            Cv2.CvtColor(mat, mat, ColorConversionCodes.BGR2GRAY);
+        Cv2.Normalize(mat, mat, 0, 255, NormTypes.MinMax);
+        // Mild unsharp mask so upscaled strokes stay crisp.
+        using var blurred = new Mat();
+        Cv2.GaussianBlur(mat, blurred, new OpenCvSharp.Size(0, 0), 2.0);
+        Cv2.AddWeighted(mat, 1.6, blurred, -0.6, 0, mat);
+        return BitmapConverter.ToBitmap(mat);
     }
 
     private double DetectSkewAngle(Mat image)
