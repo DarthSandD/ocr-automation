@@ -88,7 +88,10 @@ public class PreprocessingPipeline : IPreprocessingPipeline
             {
                 var center = new Point2f(processed.Width / 2f, processed.Height / 2f);
                 using var rotationMatrix = Cv2.GetRotationMatrix2D(center, angle, 1.0);
-                Cv2.WarpAffine(processed, processed, rotationMatrix, processed.Size());
+                // White border: default black corners read as giant blobs
+                // and wreck segmentation on rotated screenshots.
+                Cv2.WarpAffine(processed, processed, rotationMatrix, processed.Size(),
+                    borderValue: Scalar.All(255));
             }
         }
 
