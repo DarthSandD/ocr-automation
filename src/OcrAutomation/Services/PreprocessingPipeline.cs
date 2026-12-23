@@ -137,7 +137,7 @@ public class PreprocessingPipeline : IPreprocessingPipeline
             if (area < minArea && height < binary.Height / 40)
             {
                 using var mask = new Mat();
-                Cv2.Compare(labels, new Scalar(i), mask, CmpTypes.EQ);
+                Cv2.Compare(labels, new Scalar(i), mask, CmpType.EQ);
                 binary.SetTo(Scalar.All(255), mask);
             }
         }
