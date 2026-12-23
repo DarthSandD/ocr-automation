@@ -6,6 +6,7 @@ using OcrAutomation.Services.Interfaces;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
+using OcrResult = OcrAutomation.Models.OcrResult;
 using Windows.Storage.Streams;
 
 namespace OcrAutomation.Services.OcrEngines;
