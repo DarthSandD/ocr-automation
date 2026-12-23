@@ -60,10 +60,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool HasConfidence => Confidence >= 0;
 
-    public IReadOnlyList<string> OcrEngineOptions { get; } = new[] { "Tesseract OCR" };
+    public IReadOnlyList<string> OcrEngineOptions { get; } = new[] { "Windows OCR (native)", "Tesseract OCR" };
 
     [ObservableProperty]
-    private string _selectedOcrEngine = "Tesseract OCR";
+    private string _selectedOcrEngine = "Windows OCR (native)";
 
     // ---- TIFF export (CAD raster) ----
 
@@ -539,6 +539,26 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         // side by side; the winner's lines come first and its confidence
         // is still the reported one.
         var mergedText = result.Text ?? string.Empty;
+
+        // Native Windows OCR first for screenshots/clipboard: it reads
+        // clean UI text better than Tesseract. Its lines lead the merge;
+        // Tesseract passes below still add drawing/sparse lines it misses.
+        // Any native failure falls back silently to the Tesseract result.
+        var native = _ocrEngines.OfType<WindowsOcrEngine>().FirstOrDefault();
+        if (native != null && native.IsAvailable)
+        {
+            try
+            {
+                var nativeResult = await native.RecognizeAsync(_lastCapturedBitmap);
+                AddLog($"OCR native Windows pass: {nativeResult.BoundingBoxes.Count} word(s).");
+                if (!string.IsNullOrWhiteSpace(nativeResult.Text))
+                    mergedText = MergeOcrText(nativeResult.Text, mergedText);
+            }
+            catch (Exception ex)
+            {
+                AddLog($"Native Windows OCR failed, Tesseract only: {ex.Message}");
+            }
+        }
         mergedText = MergeOcrText(mergedText, rawResult.Text);
         mergedText = MergeOcrText(mergedText, proResult.Text);
         mergedText = MergeOcrText(mergedText, sparseResult.Text);

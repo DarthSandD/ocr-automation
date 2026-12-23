@@ -44,10 +44,10 @@ jobs:
       - name: Check the bundled language data is present
         shell: pwsh
         run: |
-          if (-not (Test-Path assets/tessdata/eng.traineddata)) {
-            Write-Error "assets/tessdata/eng.traineddata is missing; the project embeds it."
+          foreach ($f in @("eng","ind","osd")) { if (-not (Test-Path "assets/tessdata/$f.traineddata")) {
+            Write-Error "assets/tessdata/$f.traineddata is missing; the project embeds it."
             exit 1
-          }
+          } }
 
       - name: Restore
         run: dotnet restore OcrAutomation.sln
@@ -60,10 +60,34 @@ jobs:
       # --logger console verbosity normal: failed test names + messages end up
       # in the step annotation / summary, readable without an auth token.
       - name: Test
+        env:
+          OCR_EVIDENCE_DIR: ${{ github.workspace }}/ocr-evidence
         run: >
           dotnet test OcrAutomation.sln -c Release --no-build
           --logger "trx;LogFileName=test-results.trx"
           --logger "console;verbosity=normal"
+
+      - name: Show OCR evidence
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path ocr-evidence) {
+            Get-ChildItem ocr-evidence | Format-Table Name, Length
+            foreach ($f in Get-ChildItem ocr-evidence -Filter *.txt) {
+              Write-Host "=== $($f.Name) ==="
+              Get-Content $f.FullName
+              "### $($f.Name)" >> $env:GITHUB_STEP_SUMMARY
+              Get-Content $f.FullName >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
+
+      - name: Upload OCR evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocr-evidence
+          path: ocr-evidence
+          retention-days: 30
 
       - name: Upload test results
         if: always()

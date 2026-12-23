@@ -19,39 +19,53 @@ public static class ResourceExtractor
     /// <summary>
     /// Extracts the embedded Tesseract training data to the specified directory.
     /// </summary>
+    private static readonly string[] TessdataFiles =
+        { "eng.traineddata", "ind.traineddata", "osd.traineddata" };
+
+    private static readonly object ExtractLock = new();
+
     public static void ExtractTessdata(string targetDirectory)
     {
-        var assembly = Assembly.GetExecutingAssembly();
-        var resourceName = "OcrAutomation.Resources.eng.traineddata";
-
-        // Create directory if it doesn't exist
-        Directory.CreateDirectory(targetDirectory);
-        var outputPath = Path.Combine(targetDirectory, "eng.traineddata");
-
-        // Skip if already extracted
-        if (File.Exists(outputPath))
+        // Parallel first runs (tests, DI) must not race the same files.
+        lock (ExtractLock)
         {
-            return;
+            ExtractTessdataLocked(targetDirectory);
         }
+    }
 
-        // Get embedded resource stream
-        using var stream = assembly.GetManifestResourceStream(resourceName);
-        if (stream == null)
+    private static void ExtractTessdataLocked(string targetDirectory)
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        Directory.CreateDirectory(targetDirectory);
+
+        foreach (var file in TessdataFiles)
         {
-            // If embedded resource not found, check if file exists in assets folder
-            var assetsPath = Path.Combine(AppBaseDirectory(), "assets", "tessdata", "eng.traineddata");
-            if (File.Exists(assetsPath))
+            var resourceName = "OcrAutomation.Resources." + file;
+            var outputPath = Path.Combine(targetDirectory, file);
+
+            using var stream = assembly.GetManifestResourceStream(resourceName);
+            if (stream == null)
             {
-                File.Copy(assetsPath, outputPath, true);
-                return;
+                var assetsPath = Path.Combine(AppBaseDirectory(), "assets", "tessdata", file);
+                if (File.Exists(assetsPath))
+                {
+                    if (!File.Exists(outputPath) ||
+                        new FileInfo(outputPath).Length != new FileInfo(assetsPath).Length)
+                        File.Copy(assetsPath, outputPath, true);
+                    continue;
+                }
+                if (file == "eng.traineddata")
+                    throw new FileNotFoundException($"Embedded tessdata resource not found: {resourceName}");
+                continue;
             }
 
-            throw new FileNotFoundException($"Embedded tessdata resource not found: {resourceName}");
+            // Refresh when the extracted copy is stale (size differs from
+            // the embedded latest data), so updates actually take effect.
+            if (File.Exists(outputPath) && new FileInfo(outputPath).Length == stream.Length)
+                continue;
+            using var fileStream = File.Create(outputPath);
+            stream.CopyTo(fileStream);
         }
-
-        // Extract to target directory
-        using var fileStream = File.Create(outputPath);
-        stream.CopyTo(fileStream);
     }
 
     /// <summary>

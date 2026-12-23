@@ -39,8 +39,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Latest official tessdata (tesseract-ocr/tessdata main, verified
+         2026-12-23): eng sha256 daa0c97d..., ind 45adaade..., osd e19f2ae8... -->
     <EmbeddedResource Include="..\..\assets\tessdata\eng.traineddata">
       <Link>Resources\eng.traineddata</Link>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\tessdata\ind.traineddata">
+      <Link>Resources\ind.traineddata</Link>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\tessdata\osd.traineddata">
+      <Link>Resources\osd.traineddata</Link>
     </EmbeddedResource>
     <!-- The default mapping rules. Without this, the published app loads
          0 rules and the Rules pane sits empty: the file lives at the repo

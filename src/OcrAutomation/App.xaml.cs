@@ -51,7 +51,9 @@ public partial class App : Application
         services.AddSingleton<IMappingService, MappingService>();
         services.AddSingleton<IVectorizeService, VectorizeService>();
 
-        // Register OCR engine (Tesseract only)
+        // OCR engines: native Windows OCR (Print Screen/clipboard) first,
+        // Tesseract fallback + drawing/sparse path.
+        services.AddSingleton<IOcrEngine, WindowsOcrEngine>();
         services.AddSingleton<IOcrEngine, TesseractOcrEngine>();
 
         // Register ViewModels

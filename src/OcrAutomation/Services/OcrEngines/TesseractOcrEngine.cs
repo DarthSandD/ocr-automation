@@ -60,7 +60,15 @@ public class TesseractOcrEngine : IOcrEngine
     {
         if (_engine == null)
         {
-            _engine = new TesseractEngine(_tessdataPath, "eng", EngineMode.Default);
+            try
+            {
+                // English + Indonesian (latest official tessdata).
+                _engine = new TesseractEngine(_tessdataPath, "eng+ind", EngineMode.Default);
+            }
+            catch
+            {
+                _engine = new TesseractEngine(_tessdataPath, "eng", EngineMode.Default);
+            }
             try { _engine.DefaultPageSegMode = PageSegMode.Auto; } catch { }
         }
     }
