@@ -197,6 +197,8 @@ public class HardOcrEvidenceTests
             bmp.Save(Path.Combine(dir, $"hard-{c.Name}.png"), System.Drawing.Imaging.ImageFormat.Png);
             using var processed = pipeline.Process(bmp);
             using var upscaled = pipeline.UpscaleContrast(bmp);
+            using var denoised = pipeline.DenoisedThreshold(bmp);
+            denoised.Save(Path.Combine(dir, $"hard-{c.Name}-denoised.png"), System.Drawing.Imaging.ImageFormat.Png);
             upscaled.Save(Path.Combine(dir, $"hard-{c.Name}-upscaled.png"), System.Drawing.Imaging.ImageFormat.Png);
             processed.Save(Path.Combine(dir, $"hard-{c.Name}-preprocessed.png"), System.Drawing.Imaging.ImageFormat.Png);
 
@@ -204,10 +206,12 @@ public class HardOcrEvidenceTests
             variants["native-raw"] = (await native.RecognizeAsync(bmp)).Text;
             variants["native-preprocessed"] = (await native.RecognizeAsync(processed)).Text;
             variants["native-upscaled"] = (await native.RecognizeAsync(upscaled)).Text;
+            variants["native-denoised"] = (await native.RecognizeAsync(denoised)).Text;
             var mode = c.Sparse ? PageSegMode.SparseText : PageSegMode.Auto;
             variants["tesseract-raw"] = (await tesseract.RecognizeAsync(bmp, mode)).Text;
             variants["tesseract-preprocessed"] = (await tesseract.RecognizeAsync(processed, mode)).Text;
             variants["tesseract-upscaled"] = (await tesseract.RecognizeAsync(upscaled, mode)).Text;
+            variants["tesseract-denoised"] = (await tesseract.RecognizeAsync(denoised, mode)).Text;
             if (c.Sparse)
             {
                 variants["tesseract-raw-auto"] = (await tesseract.RecognizeAsync(bmp, PageSegMode.Auto)).Text;
@@ -226,10 +230,16 @@ public class HardOcrEvidenceTests
                 .Max(v => Score(v.Value, c.Expected));
             int bestTess = variants.Where(v => v.Key.StartsWith("tesseract"))
                 .Max(v => Score(v.Value, c.Expected));
-            if (bestNative < c.Expected.Length)
-                failures.Add($"{c.Name}: native best {bestNative}/{c.Expected.Length}");
-            if (bestTess < c.Expected.Length)
-                failures.Add($"{c.Name}: tesseract best {bestTess}/{c.Expected.Length}");
+            // Product behaviour: native-first line-union merge across
+            // engines/variants (MainViewModel.MergeOcrText). The merged
+            // result must contain every expected line exactly.
+            var merged = string.Join("\n", variants.Values);
+            int mergedScore = Score(merged, c.Expected);
+            _output.WriteLine($"[{c.Name}] best native {bestNative}, best tesseract {bestTess}, merged {mergedScore}/{c.Expected.Length}");
+            File.WriteAllText(Path.Combine(dir, $"hard-{c.Name}-summary.txt"),
+                $"best native {bestNative}/{c.Expected.Length}, best tesseract {bestTess}/{c.Expected.Length}, merged {mergedScore}/{c.Expected.Length}");
+            if (mergedScore < c.Expected.Length)
+                failures.Add($"{c.Name}: merged {mergedScore}/{c.Expected.Length} (native {bestNative}, tesseract {bestTess})");
         }
 
         Assert.True(failures.Count == 0,

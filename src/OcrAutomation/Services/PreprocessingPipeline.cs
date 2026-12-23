@@ -129,7 +129,7 @@ public class PreprocessingPipeline : IPreprocessingPipeline
         using var centroids = new Mat();
         int count = Cv2.ConnectedComponentsWithStats(inverted, labels, stats, centroids,
             connectivity: PixelConnectivity.Connectivity8);
-        int minArea = Math.Max(10, binary.Width * binary.Height / 120000);
+        int minArea = Math.Max(10, binary.Width * binary.Height / 200000);
         for (int i = 1; i < count; i++)
         {
             int area = stats.At<int>(i, (int)ConnectedComponentsTypes.Area);
@@ -150,7 +150,7 @@ public class PreprocessingPipeline : IPreprocessingPipeline
     /// </summary>
     public Bitmap UpscaleContrast(Bitmap input)
     {
-        double scale = Math.Clamp(1400.0 / Math.Max(1, input.Height), 1.0, 3.0);
+        double scale = Math.Clamp(1800.0 / Math.Max(1, input.Height), 1.0, 4.0);
         int w = Math.Max(1, (int)(input.Width * scale));
         int h = Math.Max(1, (int)(input.Height * scale));
         using var scaled = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
@@ -167,6 +167,31 @@ public class PreprocessingPipeline : IPreprocessingPipeline
         using var blurred = new Mat();
         Cv2.GaussianBlur(mat, blurred, new OpenCvSharp.Size(0, 0), 2.0);
         Cv2.AddWeighted(mat, 1.6, blurred, -0.6, 0, mat);
+        // White padding: OCR engines drop/merge words touching edges.
+        using var padded = new Mat();
+        Cv2.CopyMakeBorder(mat, padded, 60, 60, 60, 60,
+            BorderTypes.Constant, Scalar.All(255));
+        return BitmapConverter.ToBitmap(padded);
+    }
+
+    /// <summary>
+    /// Strong denoise for speckled/noisy screenshots: upscale, median
+    /// blur to kill speckle, contrast, adaptive threshold, component
+    /// cleanup. Tesseract path for noisy backgrounds.
+    /// </summary>
+    public Bitmap DenoisedThreshold(Bitmap input)
+    {
+        using var up = UpscaleContrast(input);
+        using var mat = BitmapConverter.ToMat(up);
+        if (mat.Channels() > 1)
+            Cv2.CvtColor(mat, mat, ColorConversionCodes.BGR2GRAY);
+        Cv2.MedianBlur(mat, mat, 5);
+        using var clahe = Cv2.CreateCLAHE(clipLimit: 2.0, tileGridSize: new OpenCvSharp.Size(8, 8));
+        clahe.Apply(mat, mat);
+        int blockSize = Math.Clamp(mat.Width / 50 | 1, 21, 101);
+        Cv2.AdaptiveThreshold(mat, mat, 255, AdaptiveThresholdTypes.GaussianC,
+            ThresholdTypes.Binary, blockSize: blockSize, c: 12);
+        RemoveSpeckle(mat);
         return BitmapConverter.ToBitmap(mat);
     }
 
